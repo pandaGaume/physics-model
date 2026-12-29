@@ -1,0 +1,37 @@
+{
+    "name": "@cyanmycelium/physics-model",
+    "version": "0.0.0",
+    "description": "Classical physical descriptions built on the Cyan Mycelium graph model.",
+    "type": "module",
+    "license": "UNLICENSED",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/pandaGaume/physics-model.git"
+    },
+    "engines": { "node": ">=20.11.0" },
+    "workspaces": ["validation"],
+    "files": ["dist", "src", "README.md"],
+    "types": "./dist/model/index.d.ts",
+    "exports": {
+        ".": { "types": "./dist/model/index.d.ts", "import": "./dist/model/index.js" },
+        "./model": { "types": "./dist/model/index.d.ts", "import": "./dist/model/index.js" },
+        "./classical": { "types": "./dist/classical/index.d.ts", "import": "./dist/classical/index.js" },
+        "./grammars": { "types": "./dist/grammars.d.ts", "import": "./dist/grammars.js" }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run tests/",
+        "check": "npm run build && npm run typecheck && npm test && npm run check --workspace @cyanmycelium/physics-model-validation"
+    },
+    "dependencies": {
+        "@cyanmycelium/graph-core": "file:../graph-core/node",
+        "@cyanmycelium/mcp-core": "^1.6.0",
+        "@spacexr/quantia": "file:../quantia"
+    },
+    "devDependencies": {
+        "@types/node": "^20.11.0",
+        "typescript": "^5.9.3",
+        "vitest": "4.1.11"
+    }
+}

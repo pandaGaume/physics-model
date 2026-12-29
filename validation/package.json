@@ -1,0 +1,17 @@
+{
+    "name": "@cyanmycelium/physics-model-validation",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run",
+        "check": "npm run typecheck && npm test"
+    },
+    "devDependencies": {
+        "@cyanmycelium/physics-model": "file:..",
+        "typescript": "^5.9.3",
+        "vitest": "4.1.11",
+        "@types/node": "^20.11.0"
+    }
+}

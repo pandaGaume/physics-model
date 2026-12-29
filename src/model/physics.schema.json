@@ -1,0 +1,272 @@
+{
+    "fieldRoles": {
+        "temperature": { "quantity": "Temperature", "components": [] },
+        "density": { "quantity": "Density", "alias": "MassDensity", "components": [] },
+        "pressure": { "quantity": "Pressure", "components": [] },
+        "molarInventory": { "quantity": "AmountOfSubstance", "components": "species" },
+        "electricPotential": { "quantity": "Voltage", "alias": "ElectricPotential", "components": [] },
+        "settlement": { "quantity": "Length", "components": [] },
+        "gravity": { "quantity": "Acceleration", "components": [3] },
+        "velocity": { "quantity": "Speed", "alias": "Velocity", "components": [3] }
+    },
+    "declarations": [
+        {
+            "kind": "CLASS", "id": "physics.PhysicalElement", "abstract": true,
+            "atts": [
+                { "name": "label", "kind": "string" },
+                { "name": "description", "kind": "string" }
+            ]
+        },
+        { "kind": "CLASS", "id": "physics.PhysicalSystem", "extends": "physics.PhysicalElement" },
+        {
+            "kind": "CLASS", "id": "physics.PhysicalEntity", "extends": "physics.PhysicalElement",
+            "atts": [
+                { "name": "externalKey", "kind": "string" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.PhysicalRepresentation", "extends": "physics.PhysicalElement", "abstract": true,
+            "atts": [
+                { "name": "modelKind", "kind": "string" }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.includes", "ini": "physics.PhysicalSystem", "fin": "physics.PhysicalElement",
+            "atts": [
+                { "name": "role", "kind": "string" }
+            ]
+        },
+        { "kind": "LINK", "id": "physics.represents", "ini": "physics.PhysicalRepresentation", "fin": "physics.PhysicalEntity", "maxOut": 1 },
+        {
+            "kind": "CLASS", "id": "physics.PhysicalDomain", "extends": "physics.PhysicalElement",
+            "atts": [
+                { "name": "dimension", "kind": "integer", "required": true, "validate": "nonnegative" },
+                { "name": "embeddingDimension", "kind": "integer", "required": true, "validate": "nonnegative" },
+                { "name": "geometry", "kind": "object", "required": true },
+                { "name": "measure", "kind": "number", "validate": "nonnegative" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.ReferenceFrame", "extends": "physics.PhysicalElement",
+            "atts": [
+                { "name": "dimension", "kind": "integer", "required": true, "validate": "positive" },
+                { "name": "transform", "kind": "object", "required": true }
+            ]
+        },
+        { "kind": "LINK", "id": "physics.domainPartOf", "ini": "physics.PhysicalDomain", "fin": "physics.PhysicalDomain" },
+        { "kind": "LINK", "id": "physics.domainFrame", "ini": "physics.PhysicalDomain", "fin": "physics.ReferenceFrame", "maxOut": 1 },
+        { "kind": "LINK", "id": "physics.frameParent", "ini": "physics.ReferenceFrame", "fin": "physics.ReferenceFrame", "maxOut": 1 },
+        {
+            "kind": "CLASS", "id": "physics.Interface", "extends": "physics.PhysicalDomain",
+            "atts": [
+                { "name": "boundaryKind", "kind": "string", "defaultValue": "sharp", "enum": ["sharp", "diffuse"] },
+                { "name": "thickness", "kind": "number", "unit": "m", "validate": "nonnegative" },
+                { "name": "normal", "kind": "array", "validate": "vector3" },
+                { "name": "normalFrame", "kind": "string", "defaultValue": "local", "enum": ["world", "local"] }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.Field", "extends": "physics.PhysicalElement",
+            "atts": [
+                { "name": "quantityKind", "kind": "string", "required": true, "validate": "nonblank" },
+                { "name": "unit", "kind": "string", "required": true, "validate": "nonblank" },
+                { "name": "componentShape", "kind": "array", "required": true },
+                { "name": "sampling", "kind": "object", "required": true },
+                { "name": "initialValue", "kind": "fieldValue", "required": true },
+                { "name": "value", "kind": "fieldValue", "derived": true }
+            ]
+        },
+        { "kind": "LINK", "id": "physics.fieldOn", "ini": "physics.Field", "fin": "physics.PhysicalDomain", "minOut": 1, "maxOut": 1 },
+        { "kind": "LINK", "id": "physics.fieldFrame", "ini": "physics.Field", "fin": "physics.ReferenceFrame", "maxOut": 1 },
+        {
+            "kind": "LINK", "id": "physics.representationField", "ini": "physics.PhysicalRepresentation", "fin": "physics.Field",
+            "atts": [
+                { "name": "role", "kind": "string", "required": true, "validate": "nonblank" }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.interfaceField", "ini": "physics.Interface", "fin": "physics.Field",
+            "atts": [
+                { "name": "role", "kind": "string", "required": true, "validate": "nonblank" }
+            ]
+        },
+        { "kind": "LINK", "id": "physics.gravityField", "ini": "physics.PhysicalSystem", "fin": "physics.Field", "maxOut": 1 },
+        {
+            "kind": "CLASS", "id": "physics.PhysicalState", "extends": "physics.PhysicalElement",
+            "atts": [
+                { "name": "stateRevision", "kind": "integer", "derived": true, "validate": "nonnegative" },
+                { "name": "clockValue", "kind": "number", "unit": "s", "derived": true },
+                { "name": "snapshot", "kind": "resource", "derived": true }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.stateOf", "ini": "physics.PhysicalState", "fin": "physics.PhysicalRepresentation",
+            "atts": [
+                { "name": "role", "kind": "string" }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.precedes", "ini": "physics.PhysicalState", "fin": "physics.PhysicalState",
+            "atts": [
+                { "name": "cause", "kind": "string" },
+                { "name": "elapsed", "kind": "number", "unit": "s", "validate": "nonnegative" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.Medium", "extends": "physics.PhysicalRepresentation",
+            "atts": [
+                { "name": "materialId", "kind": "string" },
+                { "name": "composition", "kind": "object" },
+                { "name": "thermalMode", "kind": "string", "defaultValue": "none", "enum": ["none", "lumped", "fixed"] },
+                { "name": "initialTemperature", "kind": "number", "unit": "K", "validate": "positive" },
+                { "name": "thermalCapacity", "kind": "number", "unit": "J/K", "validate": "positive" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.SolidMedium", "extends": "physics.Medium",
+            "atts": [
+                { "name": "mass", "kind": "number", "unit": "kg", "validate": "positive" },
+                { "name": "density", "kind": "number", "unit": "kg/m³", "validate": "positive" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.FluidMedium", "extends": "physics.Medium",
+            "atts": [
+                { "name": "phase", "kind": "string", "required": true, "enum": ["liquid", "gas"] },
+                { "name": "referenceDensity", "kind": "number", "unit": "kg/m³", "validate": "positive" },
+                { "name": "initialMoles", "kind": "array", "unit": "mol" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.GranularMedium", "extends": "physics.Medium",
+            "atts": [
+                { "name": "grainDensity", "kind": "number", "unit": "kg/m³", "validate": "positive" },
+                { "name": "initialPorosity", "kind": "number", "validate": "porosity" },
+                { "name": "initialSettlement", "kind": "number", "unit": "m", "defaultValue": 0, "validate": "nonnegative" }
+            ]
+        },
+        { "kind": "LINK", "id": "physics.occupies", "ini": "physics.Medium", "fin": "physics.PhysicalDomain", "minOut": 1, "maxOut": 1 },
+        {
+            "kind": "LINK", "id": "physics.interfaceParticipant", "ini": "physics.Interface", "fin": "physics.Medium", "minOut": 2,
+            "atts": [
+                { "name": "role", "kind": "string", "required": true, "validate": "nonblank" },
+                { "name": "side", "kind": "string", "required": true, "enum": ["minus", "plus", "mixed"] }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.Body", "extends": "physics.PhysicalRepresentation",
+            "atts": [
+                { "name": "bodyKind", "kind": "string" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.RigidBody", "extends": "physics.Body",
+            "atts": [
+                { "name": "mass", "kind": "number", "required": true, "unit": "kg", "validate": "positive" },
+                { "name": "inertiaBody", "kind": "array", "required": true, "unit": "kg·m²", "validate": "vector9" },
+                { "name": "initialPose", "kind": "object", "required": true },
+                { "name": "initialVelocity", "kind": "array", "unit": "m/s", "defaultValue": [0, 0, 0], "validate": "vector3" },
+                { "name": "initialAngularVelocity", "kind": "array", "unit": "rad/s", "defaultValue": [0, 0, 0], "validate": "vector3" },
+                { "name": "supports", "kind": "array", "defaultValue": [] },
+                { "name": "collisionEnabled", "kind": "boolean", "defaultValue": true },
+                { "name": "pose", "kind": "object", "derived": true },
+                { "name": "velocity", "kind": "array", "unit": "m/s", "derived": true, "validate": "vector3" },
+                { "name": "angularVelocity", "kind": "array", "unit": "rad/s", "derived": true, "validate": "vector3" }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.bodyPart", "ini": "physics.Body", "fin": "physics.Body", "maxIn": 1,
+            "atts": [
+                { "name": "role", "kind": "string" },
+                { "name": "localPose", "kind": "object" }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.bodyMedium", "ini": "physics.Body", "fin": "physics.Medium", "maxIn": 1,
+            "atts": [
+                { "name": "role", "kind": "string", "required": true, "validate": "nonblank" },
+                { "name": "localPose", "kind": "object" }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.bodyBoundary", "ini": "physics.Body", "fin": "physics.Interface",
+            "atts": [
+                { "name": "role", "kind": "string" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.PhysicalLaw", "extends": "physics.PhysicalElement", "abstract": true,
+            "atts": [
+                { "name": "kernelKind", "kind": "string", "required": true, "validate": "nonblank" },
+                { "name": "enabled", "kind": "boolean", "defaultValue": true }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.ConstitutiveLaw", "extends": "physics.PhysicalLaw",
+            "atts": [
+                {
+                    "name": "parameters", "kind": "object", "required": true,
+                    "extensions": {
+                        "physics.parameterUnits": {
+                            "snowCompaction": { "yieldPressure": "Pa", "plasticViscosity": "Pa·s/m", "maxSettlement": "m", "maxSettlementRate": "m/s" }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.lawForMedium", "ini": "physics.ConstitutiveLaw", "fin": "physics.Medium",
+            "atts": [
+                { "name": "role", "kind": "string", "required": true, "validate": "nonblank" }
+            ]
+        },
+        {
+            "kind": "CLASS", "id": "physics.Transfer", "extends": "physics.PhysicalLaw",
+            "atts": [
+                {
+                    "name": "parameters", "kind": "object", "required": true,
+                    "extensions": {
+                        "physics.parameterUnits": {
+                            "contactPenalty": { "stiffness": "N/m", "damping": "N·s/m", "friction": "1", "velocityEpsilon": "m/s", "heatFractionBody": "1" },
+                            "thermalConductance": { "coefficient": "W/(m²·K)" },
+                            "molarDiffusion": { "diffusivity": "m²/s", "pathLength": "m" },
+                            "ohmic": { "conductance": "S", "heatFractionSource": "1" }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "kind": "LINK", "id": "physics.transferOnInterface", "ini": "physics.Transfer", "fin": "physics.Interface", "maxOut": 1,
+            "atts": [
+                { "name": "mode", "kind": "string", "required": true, "enum": ["exposed", "contactTemplate"] }
+            ]
+        },
+        { "kind": "LINK", "id": "physics.transferSource", "ini": "physics.Transfer", "fin": "physics.Medium", "maxOut": 1 },
+        { "kind": "LINK", "id": "physics.transferDestination", "ini": "physics.Transfer", "fin": "physics.Medium", "maxOut": 1 },
+        {
+            "kind": "LINK", "id": "physics.contact", "ini": "physics.RigidBody", "fin": "physics.Interface", "transient": true,
+            "atts": [
+                { "name": "supportId", "kind": "string", "required": true, "validate": "nonblank" },
+                { "name": "patchId", "kind": "string", "required": true, "validate": "nonblank" },
+                { "name": "active", "kind": "boolean", "derived": true },
+                { "name": "gap", "kind": "number", "unit": "m", "derived": true },
+                { "name": "area", "kind": "number", "unit": "m²", "derived": true, "validate": "positive" },
+                { "name": "pressure", "kind": "number", "unit": "Pa", "derived": true, "validate": "nonnegative" },
+                { "name": "normalForce", "kind": "number", "unit": "N", "derived": true, "validate": "nonnegative" },
+                { "name": "contactPoint", "kind": "array", "unit": "m", "derived": true, "validate": "vector3" },
+                { "name": "normal", "kind": "array", "derived": true, "validate": "unitVector3" },
+                { "name": "tangentialForce", "kind": "array", "unit": "N", "derived": true, "validate": "vector3" }
+            ]
+        },
+        { "kind": "LINK", "id": "physics.contactBodyMedium", "ini": "physics.contact", "fin": "physics.Medium", "maxOut": 1, "transient": true },
+        { "kind": "LINK", "id": "physics.contactTargetMedium", "ini": "physics.contact", "fin": "physics.Medium", "minOut": 1, "maxOut": 1, "transient": true },
+        {
+            "kind": "LINK", "id": "physics.contactField", "ini": "physics.contact", "fin": "physics.Field", "transient": true,
+            "atts": [
+                { "name": "role", "kind": "string", "required": true, "validate": "nonblank" }
+            ]
+        },
+        { "kind": "LINK", "id": "physics.transferOnContact", "ini": "physics.Transfer", "fin": "physics.contact", "transient": true }
+    ]
+}
