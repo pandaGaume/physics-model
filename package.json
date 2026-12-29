@@ -27,7 +27,7 @@
     "dependencies": {
         "@cyanmycelium/graph-core": "file:../graph-core/node",
         "@cyanmycelium/mcp-core": "^1.6.0",
-        "@spacexr/quantia": "file:../quantia"
+        "@spacexr/quantia": "^0.3.0"
     },
     "devDependencies": {
         "@types/node": "^20.11.0",

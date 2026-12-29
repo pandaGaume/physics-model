@@ -4,7 +4,9 @@ A TypeScript and ESM model built on the declarations and instances from `@cyanmy
 
 ## Local development
 
-The root and private `validation/` workspace use the sibling checkouts `../graph-core/node` and `../quantia`. Build both first. The graph package must include `GraphAtt.qualifiedName`, the attribute key map argument to `checkInstance` and LINK inheritance. The local Quantia registry includes `AmountOfSubstance.Units.mol`. Both file references must be resolved to compatible releases before distributing this package independently.
+The model uses `@spacexr/quantia` from npm. Version 0.3.0 adds `AmountOfSubstance.Units.mol` for molar inventories.
+
+Build the sibling checkout `../graph-core/node` first. The graph package must include `GraphAtt.qualifiedName`, the attribute key map argument to `checkInstance` and LINK inheritance. Replace its local file reference with a compatible release before distributing this package independently.
 
 With dependencies available, run `npm run check` at the root. It builds the model with TypeScript, checks the root sources and tests, then checks the private consumer against the public entry. Run `npm pack --dry-run` to inspect the distributable files. Only the public sources, compiled declarations, JavaScript and package documentation belong in the archive.
 
