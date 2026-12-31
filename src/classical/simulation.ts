@@ -3,22 +3,35 @@
  * A request respects contact stability bounds and publishes only after all substeps succeed.
  */
 
-import { freezeData, ModelError, type ICompiledModel, type IModelNode } from "../model/contracts.js";
-import { bindSessionScope } from "../model/model.js";
+import { freezeData, isModelError, ModelError, type ICompiledModel, type IModelClasses, type IModelLink, type IModelNode } from "../model/contracts.js";
+import { bindSessionScope, sessionSource } from "../model/model.js";
 import type {
     IExternalLoad, IPhysicsSimulation, ISimulationLaw, ISimulationOptions, ISimulationSnapshot, IStepDiagnostic, IStepReport,
 } from "./contracts.js";
 import { bindMechanics, type Balance, type Mechanics } from "./mechanics.js";
-import { bindWorld, initialStage, type Stage, type World } from "./snapshot.js";
+import { exceedsLimit, partition } from "./partition.js";
+import { bindWorld, initialStage, publish, type Stage, type World } from "./snapshot.js";
+import { PrivateGrids } from "./storage.js";
 import { advance, bindLoads } from "./substep.js";
 
 type Settings = Required<Omit<ISimulationOptions, "classes">>;
+
+// A slope-limited step can itself cross a change in slope. Keep both return points.
+interface PartitionTail {
+    readonly count: number;
+    readonly dt: number;
+    readonly at: number;
+    readonly reserved: number;
+    readonly parent?: PartitionTail;
+}
 
 interface Session {
     readonly world: World;
     readonly options: Settings;
     readonly mechanics: Mechanics;
     published: Stage;
+    snapshot: ISimulationSnapshot;
+    clockRemainder: number;
 }
 
 function settings(input: Partial<ISimulationOptions>): Settings {
@@ -40,28 +53,31 @@ function settings(input: Partial<ISimulationOptions>): Settings {
     return { maxStep, minStep, maxSubsteps, deterministic, laws };
 }
 
-// Split evenly to avoid a last remainder below minStep when a valid partition exists.
-function partition(duration: number, clock: number, options: ISimulationOptions, limit: number, used: number): number {
-    if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(clock + duration) || clock + duration <= clock) {
-        throw new ModelError("INVALID_DURATION", "step", "Expected a positive, representable duration in seconds");
+function emptyBalance(): Balance {
+    return {
+        externalWork: 0, electricalWork: 0, externalHeat: 0, thermalEnergyChange: 0,
+        energyResidual: 0, dissipatedEnergy: 0, frictionHeat: 0, nonThermalDissipation: 0,
+        heatToThermostats: 0, maxSpeciesResidual: 0,
+    };
+}
+
+function stepLimit(stage: Stage, options: Settings): number {
+    // The host can change both contact and exposed areas. Check the actual routes after
+    // evaluation. The budget may reject a partition but must never choose another one.
+    const hasSurface = stage.snapshot.contacts.length || stage.snapshot.interfaces.length;
+    if (options.laws.length && stage.motion.bodies.length && hasSurface) {
+        // A prescribed patch can also take over a spring on a steep slope.
+        return stage.motion.pairLimit;
     }
-    if (limit < options.minStep) throw new ModelError("MIN_STEP", "step", "Contact stability requires a smaller substep");
-    const ratio = duration / Math.min(options.maxStep, limit);
-    const steps = Math.max(1, Math.ceil(ratio - 4 * Number.EPSILON * ratio));
-    if (!Number.isFinite(steps) || steps > options.maxSubsteps - used) {
-        throw new ModelError("MAX_SUBSTEPS", "step", "Requested duration exceeds the substep budget");
-    }
-    if (duration < options.minStep || duration / steps < options.minStep * (1 - 4 * Number.EPSILON)) {
-        throw new ModelError("MIN_STEP", "step", "No partition fits the minimum substep");
-    }
-    return steps;
+    // A slope is local to the current interval. Check it after any contact takeover in advance().
+    return Math.min(stage.motion.pairLimit, stage.exchange.limit);
 }
 
 function report(revision: number, duration: number, substeps: number, failure?: IStepDiagnostic, balance?: Balance): IStepReport {
     const value: IStepReport = {
         revision, ok: failure === undefined, acceptedDuration: duration, substeps,
         diagnostics: failure ? [failure] : [],
-        balance: { externalWork: 0, energyResidual: 0, dissipatedEnergy: 0, ...balance, heatToThermostats: 0, maxSpeciesResidual: 0 },
+        balance: balance ?? emptyBalance(),
     };
     freezeData(value);
     return value;
@@ -73,9 +89,10 @@ class Simulation implements IPhysicsSimulation {
 
     constructor(compiled: ICompiledModel, systemId: string, input: Partial<ISimulationOptions>) {
         const options = settings(input);
-        const world = prepareSession(bindWorld(compiled.instantiate(input.classes), systemId));
+        const world = prepareSession(bindWorld(sessionSource(compiled), systemId), input.classes);
         const mechanics = bindMechanics(world, systemId);
-        this.#session = { options, world, mechanics, published: initialStage(world, mechanics) };
+        const published = initialStage(world, mechanics);
+        this.#session = { options, world, mechanics, published, snapshot: publish(published), clockRemainder: 0 };
     }
 
     #active(): Session {
@@ -88,47 +105,90 @@ class Simulation implements IPhysicsSimulation {
     }
 
     read(): ISimulationSnapshot {
-        return this.#active().published.snapshot;
+        return this.#active().snapshot;
     }
 
     step(duration: number, loads: readonly IExternalLoad[] = []) {
         this.#requireIdle();
         const session = this.#active();
-        const { published, options, world, mechanics } = session;
+        const { published, options, world, mechanics, clockRemainder } = session;
         const { clockSeconds, revision } = published.snapshot;
         let attempted = 0;
         this.#stepping = true;
         try {
-            let candidate = published, elapsed = 0;
-            let left = partition(duration, clockSeconds, options, candidate.motion.limit, 0);
+            let candidate = published, elapsed = 0, carry = 0;
+            let left = partition(duration, clockSeconds, options, stepLimit(candidate, options), 0);
             let dt = duration / left;
-            const balance: Balance = { externalWork: 0, dissipatedEnergy: 0, energyResidual: 0 };
+            // Refine only the interval crossing a ramp. Reserve the rest of the original
+            // partition so a short change of slope does not slow down a long flat run.
+            let resume: PartitionTail | undefined;
+            const balance = emptyBalance();
+            const grids = world.compaction.size ? new PrivateGrids(options.laws.length > 0) : undefined;
             const fixed = loads.some(load => load.pointWorld !== undefined) ? undefined : bindLoads(published.motion.bodies, loads);
             while (left > 0) {
-                // Rotation changes the contact inertia. Repartition only the remaining time if the bound tightens.
-                if (dt > candidate.motion.limit * (1 + 4 * Number.EPSILON)) {
-                    left = partition(duration - elapsed, candidate.snapshot.clockSeconds, options, candidate.motion.limit, attempted);
-                    dt = (duration - elapsed) / left;
+                // Inertia, exposed areas and inventories may tighten the bound after every accepted step.
+                const limit = stepLimit(candidate, options);
+                if (exceedsLimit(dt, limit)) {
+                    // Integrate the pending intervals themselves. Subtracting two nearly
+                    // equal clock readings loses precision near the end of a request.
+                    const remaining = !resume && elapsed === 0 ? duration : left * dt;
+                    left = partition(remaining, candidate.snapshot.clockSeconds, options, limit, attempted + (resume?.reserved ?? 0), dt);
+                    dt = remaining / left;
                 }
                 const last = --left === 0;
-                elapsed = last ? duration : elapsed + dt;
-                const clock = clockSeconds + elapsed;
+                const increment = dt + carry;
+                const end = last ? resume?.at ?? duration : elapsed + increment;
+                const clock = clockSeconds + (end + clockRemainder);
                 if (clock <= candidate.snapshot.clockSeconds) {
                     throw new ModelError("INVALID_DURATION", "step", "Substep cannot advance the session clock");
                 }
                 const wrenches = fixed ?? bindLoads(candidate.motion.bodies, loads);
+                const checkpoint = mechanics.retired.checkpoint;
                 attempted++;
-                candidate = advance(world, mechanics, candidate, options.laws, wrenches, dt, clock,
-                    last ? revision + 1 : revision, balance);
+                const result = advance(world, mechanics, candidate, options.laws, wrenches, dt, clock,
+                    last && !resume ? revision + 1 : revision, balance, grids);
+                if ("retry" in result) {
+                    mechanics.retired.rollback(checkpoint);
+                    // A read-only probe can reveal that the existing routes are unchanged.
+                    // Do not charge a discarded observation against the physical step budget.
+                    if (result.observation) attempted--;
+                    if (result.spatial && left) {
+                        resume = { count: left, dt, at: end, reserved: left + (resume?.reserved ?? 0), parent: resume };
+                    }
+                    // A spatial retry replaces exactly one interval, including the last
+                    // interval of a nested partition. A temporal retry replaces the tail.
+                    const remaining = result.spatial ? dt :
+                        !resume && elapsed === 0 ? duration : (left + 1) * dt;
+                    left = partition(remaining, candidate.snapshot.clockSeconds, options, result.retry,
+                        attempted + (resume?.reserved ?? 0), dt);
+                    dt = remaining / left;
+                    continue;
+                }
+                candidate = result;
+                carry = (elapsed - end) + increment;
+                elapsed = end;
+                if (last && resume) {
+                    left = resume.count;
+                    dt = resume.dt;
+                    resume = resume.parent;
+                }
             }
+            grids?.finish();
+            balance.nonThermalDissipation = Math.max(0, balance.dissipatedEnergy - balance.frictionHeat);
             const result = report(revision + 1, duration, attempted, undefined, balance);
+            const snapshot = publish(candidate);
+            // Commit the compensated clock only when the entire request succeeds.
+            session.clockRemainder = (clockSeconds - snapshot.clockSeconds) + (duration + clockRemainder);
             session.published = candidate;
-            return { snapshot: candidate.snapshot, report: result };
+            session.snapshot = snapshot;
+            mechanics.retired.commit();
+            return { snapshot, report: result };
         } catch (error) {
-            const diagnostic = error instanceof ModelError
+            mechanics.retired.rollback();
+            const diagnostic = isModelError(error)
                 ? { code: error.code, subjectId: error.subjectId, message: error.message }
                 : { code: "STEP_FAILED", message: error instanceof Error ? error.message : "Substep failed" };
-            return { snapshot: published.snapshot, report: report(revision, 0, attempted, diagnostic) };
+            return { snapshot: session.snapshot, report: report(revision, 0, attempted, diagnostic) };
         } finally {
             this.#stepping = false;
         }
@@ -138,7 +198,10 @@ class Simulation implements IPhysicsSimulation {
         this.#requireIdle();
         const session = this.#active();
         session.published = initialStage(session.world, session.mechanics);
-        return session.published.snapshot;
+        session.mechanics.retired.reset();
+        session.clockRemainder = 0;
+        session.snapshot = publish(session.published);
+        return session.snapshot;
     }
 
     dispose(): void {
@@ -148,17 +211,36 @@ class Simulation implements IPhysicsSimulation {
 }
 
 // Complete the selected system once. Links can themselves be the endpoints of other links.
-function prepareSession(world: World): World {
+function prepareSession(world: World, classes?: IModelClasses): World {
     const members = new Set(world.members);
     const implicit: IModelNode[] = [];
-    for (const { id, quantityKind, unit, value, sampling, componentShape } of world.fields.values()) {
-        members.add(id);
-        if (!world.design.resolve(id)) {
-            implicit.push({ id, definition: "physics.Field", values: { quantityKind, unit, initialValue: value, sampling, componentShape } });
-        }
+    const links: IModelLink[] = [];
+    const { design, fields } = world;
+    function linkId(base: string): string {
+        let id = base;
+        for (let i = 1; design.resolve(id) || design.resource(id) || fields.has(id); ++i) id = base + "#" + i;
+        return id;
     }
-    const design = bindSessionScope(world.design, implicit, members);
-    return { ...world, design, members };
+    for (const { id, quantityKind, unit, value, sampling, componentShape, bindings } of fields.values()) {
+        if (design.resolve(id)) {
+            members.add(id);
+            continue;
+        }
+        const { ownerId, role } = bindings[0];
+        // A system without a gravity field has a uniform zero acceleration. No
+        // domain is implied, so the value remains available through fieldId and
+        // sampleField without constructing a physics.Field that lacks fieldOn.
+        if (role === "gravity") continue;
+        const domain = design.outgoing(ownerId, "physics.occupies")[0]?.ofin;
+        if (!domain) throw new ModelError("INVALID_INSTANCE", ownerId, "Missing domain for " + role);
+        members.add(id);
+        implicit.push({ id, definition: "physics.Field", values: { quantityKind, unit, initialValue: value, sampling, componentShape } });
+        links.push(
+            { id: linkId(id + "/domain"), definition: "physics.fieldOn", ini: id, fin: domain.id },
+            { id: linkId(id + "/owner"), definition: "physics.representationField", ini: ownerId, fin: id, values: { role } },
+        );
+    }
+    return { ...world, ...bindSessionScope(design, implicit, links, members, classes), members };
 }
 
 /** Bind one compiled PhysicalSystem. This entry point never compiles or revalidates the design graph. */

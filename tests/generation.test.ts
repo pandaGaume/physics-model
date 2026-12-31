@@ -6,24 +6,79 @@ import ts from "typescript";
 import { expect, test } from "vitest";
 import { createPhysicsSchema, generateTypescript, PhysicsSchema, TypescriptClassBuilder } from "../src/model/index.js";
 
-// Type-check the generated interfaces and their consumer together without writing a module to disk.
-function typecheck(source: string): void {
-    const file = "generated.ts";
+// Keep the generated module and any external plugin in memory, including declaration emission.
+function typecheck(source: string, plugin?: string): void {
+    const root = ts.sys.getCurrentDirectory().replaceAll("\\", "/");
+    const files = new Map([[root + "/generated.ts", source]]);
+    if (plugin) files.set(root + "/plugin.ts", plugin);
     const options: ts.CompilerOptions = {
-        strict: true, noEmit: true, types: [], lib: ["lib.es2022.d.ts"], target: ts.ScriptTarget.ES2022,
+        strict: true, types: [], lib: ["lib.es2022.d.ts"], target: ts.ScriptTarget.ES2022,
+        declaration: !!plugin, emitDeclarationOnly: !!plugin, noEmit: !plugin,
         module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, skipLibCheck: true,
-        baseUrl: ts.sys.getCurrentDirectory(),
-        paths: { "@cyanmycelium/graph-core/graph": ["../graph-core/node/dist/graph.d.ts"] },
     };
     const host = ts.createCompilerHost(options);
+    const exists = host.fileExists;
+    host.fileExists = name => files.has(name) || exists(name);
     const read = host.getSourceFile;
-    host.getSourceFile = (name, ...args) => name === file
-        ? ts.createSourceFile(file, source, ts.ScriptTarget.ES2022)
+    host.getSourceFile = (name, ...args) => files.has(name)
+        ? ts.createSourceFile(name, files.get(name)!, ts.ScriptTarget.ES2022)
         : read(name, ...args);
-    const program = ts.createProgram([file], options, host);
+    const program = ts.createProgram([...files.keys()], options, host);
     const issues = ts.getPreEmitDiagnostics(program);
     expect(issues.map(issue => ts.flattenDiagnosticMessageText(issue.messageText, "\n"))).toEqual([]);
+    if (plugin) {
+        let declaration = "";
+        const result = program.emit(undefined, (name, text) => {
+            if (name.endsWith("/plugin.d.ts")) declaration = text;
+        });
+        expect(result.diagnostics).toEqual([]);
+        expect(declaration).toContain("export declare const classes:");
+        expect(declaration).toContain("export declare const Contact:");
+    }
 }
+
+test("a plugin can publish inferred constructors and a registry while retaining its private bases", () => {
+    const source = new TypescriptClassBuilder(createPhysicsSchema()).build();
+    typecheck(source, `
+        import { GraphNode, GraphOLink } from "@cyanmycelium/graph-core/graph";
+        import { modelClasses, with_physics_RigidBody, with_physics_contact } from "./generated.js";
+        class Sensor extends GraphNode {
+            private readonly unit = "kg";
+            read(this: Sensor) { return this.unit; }
+        }
+        class Gauge extends GraphOLink {
+            protected readonly unit = "Pa";
+            read(this: Gauge) { return this.unit; }
+        }
+        export const Body = with_physics_RigidBody(Sensor);
+        export const Contact = modelClasses.links["physics.contact"];
+        export const Measured = with_physics_contact(Gauge);
+        export const classes = {
+            ...modelClasses,
+            nodes: { ...modelClasses.nodes, "physics.RigidBody": Body },
+            links: { ...modelClasses.links, "physics.contact": Measured },
+        };
+        declare const item: unknown;
+        if (item instanceof Body) {
+            const base: Sensor = item;
+            const mass: number = item.mass;
+            item.read();
+            // @ts-expect-error The base must not widen the bound ID to any.
+            const wrong: number = item.id;
+            // @ts-expect-error The instance has a specific declaration.
+            const other: "physics.Interface" = item.class.id;
+        }
+        if (item instanceof Measured) {
+            const base: Gauge = item;
+            const pressure: number | undefined = item.pressure;
+            item.read();
+            // @ts-expect-error A specialized LINK keeps its read-only ID.
+            item.id = "new";
+            // @ts-expect-error The target cannot be the body.
+            const other: "physics.RigidBody" = item.ofin.class.id;
+        }
+    `);
+});
 
 test("native constructors narrow the instance, its inherited fields and LINK endpoints in strict TypeScript", () => {
     const schema = createPhysicsSchema();
@@ -40,6 +95,15 @@ test("native constructors narrow the instance, its inherited fields and LINK end
             const mass: number = item.mass;
             const label: string | undefined = item.label;
             const id = item.report();
+            const node: GraphNode = item;
+            const identity: string = item.id;
+            const kind: "physics.RigidBody" = item.class.id;
+            // @ts-expect-error Bound instances always have string IDs.
+            const numeric: number = item.id;
+            // @ts-expect-error This constructor cannot bind an interface.
+            const other: "physics.Interface" = item.class.id;
+            // @ts-expect-error The identity of a frozen node is read-only.
+            item.id = "new";
             // @ts-expect-error A native number has no wrapper.
             item.mass.value;
             // @ts-expect-error Compiled design fields are immutable.
@@ -50,6 +114,23 @@ test("native constructors narrow the instance, its inherited fields and LINK end
         if (item instanceof modelClasses.links["physics.contact"]) {
             const pressure: number | undefined = item.pressure;
             const mass: number = item.oini.mass;
+            const link: GraphOLink = item;
+            const body: "physics.RigidBody" = item.oini.class.id;
+            const surface: "physics.Interface" = item.ofin.class.id;
+            // @ts-expect-error Link identifiers are strings too.
+            const numeric: number = item.id;
+            // @ts-expect-error The declaration is a contact.
+            const wrongLink: "physics.transferOnContact" = item.class.id;
+            // @ts-expect-error Both endpoints have string IDs.
+            const badSource: number = item.oini.id;
+            // @ts-expect-error A target ID cannot be a number.
+            const badTarget: number = item.ofin.id;
+            // @ts-expect-error The endpoints cannot be interchanged.
+            const wrongTarget: "physics.RigidBody" = item.ofin.class.id;
+            // @ts-expect-error A resolved LINK is immutable.
+            item.oini = item.oini;
+            // @ts-expect-error The contact exists precisely while this OLINK is present.
+            item.active;
             // @ts-expect-error Cloning a LINK requires the complete graph.
             item.clone();
         }

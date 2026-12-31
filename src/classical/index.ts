@@ -5,6 +5,7 @@
 
 export type {
     IBodyView, IContactView, IContribution, IExternalLoad, IFieldView, IInterfaceView, IPhysicsSimulation, IReadonlyPhysicalSnapshot,
-    ISimulationLaw, ISimulationOptions, ISimulationSnapshot, IStepBalance, IStepDiagnostic, IStepReport, IWrench, NumericValue,
+    ISimulationLaw, ISimulationOptions, ISimulationSnapshot, IStepBalance, IStepDiagnostic, IStepReport, ITransferView, IWrench, NumericValue,
 } from "./contracts.js";
+export type { IGasView } from "./gas.js";
 export { createSimulation } from "./simulation.js";

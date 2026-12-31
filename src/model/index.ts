@@ -6,7 +6,8 @@
 export { ModelError } from "./contracts.js";
 export type {
     IAttributeView, IDefinitionView, IInstanceView, ILinkDefinitionView, IRelationView,
-    ICompiledModel, IModelClasses, IModelDocument, IModelLink, IModelNode, IModelProperty, IPhysicsModel, IResourceRef, ModelRule,
+    ICompiledModel, IModelClasses, IModelDocument, IModelLink, IModelNode, IModelProperty, IPhysicsModel, IResourceRef,
+    ISessionGraph, ModelRule,
 } from "./contracts.js";
 export { PhysicsSchema, type AttributeKind, type IAttributeOptions, type ILinkOptions } from "./schema.js";
 export { createPhysicsSchema } from "./physics.js";

@@ -3,7 +3,8 @@
  * Interpolation must preserve component order at grid boundaries and on singleton axes.
  */
 import { describe, expect, it } from "vitest";
-import { sampleField } from "../src/classical/sampling.js";
+import { depthAt, sampleField } from "../src/classical/sampling.js";
+import { rampLimit } from "../src/classical/settlement.js";
 
 const uniform = { id: "constant", sampling: { kind: "uniform" }, componentShape: [] } as const;
 const grid = {
@@ -12,6 +13,84 @@ const grid = {
 } as const;
 
 describe("sampling SI fields in support coordinates", () => {
+    it("keeps nearest lookup independent of the continuous depth", () => {
+        const sampling = { ...grid.sampling, interpolation: "nearest" } as const;
+        const data = [1, 2, 3];
+        for (const x of [-Number.EPSILON, 0, Number.EPSILON]) {
+            expect(sampleField({ ...grid, sampling }, data, [x])).toBe(2);
+            expect(depthAt("depth", sampling, data, [x], false)).toBe(1.5);
+        }
+        const gradient: [number, number, number] = [0, 0, 0];
+        const left = depthAt("depth", sampling, data, [-1e-8], false, gradient);
+        expect(left).toBeCloseTo(1.5 - 5e-9, 14);
+        expect(gradient).toEqual([0.5, 0, 0]);
+        expect(sampleField({ ...grid, sampling }, data, [-1e-8])).toBe(1);
+    });
+
+    it("derives contact height and slope from the same interpolant at samples, edges and interior points", () => {
+        const surface = { ...grid, sampling: { ...grid.sampling,
+            counts: [3, 3], origin: [0, 0], spacing: [2, 0.5],
+        } };
+        const data = [1, 4, 7, 5, 6, 3, 4, 1, 2];
+        for (const x of [0, 0.25, 2, 3.75, 4]) for (const y of [0, 0.2, 0.5, 0.8, 1]) {
+            const slope: [number, number, number] = [0, 0, 0], expected: typeof slope = [0, 0, 0];
+            const depth = sampleField(surface, data, [x, y], expected);
+            const contact = depthAt("depth", { ...surface.sampling, interpolation: "nearest" }, data, [x, y], false, slope);
+            expect(contact).toBeCloseTo(depth as number, 13);
+            slope.forEach((value, i) => expect(value).toBeCloseTo(expected[i], 13));
+        }
+    });
+
+    it("detects intermediate changes of slope in either direction and on each axis", () => {
+        for (const axis of [0, 1, 2]) {
+            const counts = [2, 2, 2], origin = [0, 0, 0], spacing = [1, 2, 3];
+            counts[axis] = 5;
+            const sampling = { ...grid.sampling, counts, origin, spacing };
+            const depth: number[] = [];
+            for (let x = 0; x < counts[0]; x++) for (let y = 0; y < counts[1]; y++) for (let z = 0; z < counts[2]; z++) {
+                const p = [x, y, z];
+                depth.push(p[axis] === 2 && p[(axis + 1) % 3] === 1 ? 0.01 : 0);
+            }
+            const from: [number, number, number] = [0.5, 1, 1.5], to: typeof from = [...from];
+            to[axis] = 3.5 * spacing[axis];
+            const forward = rampLimit(sampling, depth, from, to, -0.02, -0.02, 0.002, Math.sqrt(0.001));
+            expect(forward).toBeGreaterThan(0);
+            expect(forward).toBeLessThan(0.002 / 3);
+            expect(rampLimit(sampling, depth, to, from, -0.02, -0.02, 0.002, Math.sqrt(0.001))).toBe(forward);
+            expect(rampLimit(sampling, depth, to, from, 0.002, 0.001, 0.002, Math.sqrt(0.001))).toBe(Infinity);
+        }
+    });
+
+    it("bounds a diagonal sweep with equal end depths through a single 3D cell", () => {
+        const sampling = { ...grid.sampling, counts: [2, 2, 2], origin: [0, 0, 0], spacing: [1, 1, 1] };
+        const data = [0.01, 0.01, 0.01, 0, 0.01, 0, 0, 0.01];
+        const a = [0, 0, 0] as const, b = [1, 1, 1] as const;
+        const limit = rampLimit(sampling, data, a, b, -0.009, -0.009, 0.002, Math.sqrt(0.001));
+        expect(limit).toBeGreaterThan(0);
+        expect(limit).toBeLessThanOrEqual(0.002 / 64);
+        expect(rampLimit(sampling, data, b, a, -0.009, -0.009, 0.002, Math.sqrt(0.001))).toBe(limit);
+        expect(rampLimit(sampling, data, a, [1, 0, 0], -0.009, -0.009, 0.002, Math.sqrt(0.001))).toBe(Infinity);
+    });
+
+    it("differentiates multilinear depth in physical coordinates including border samples", () => {
+        const field = { ...grid, sampling: {
+            ...grid.sampling, counts: [2, 2, 2], origin: [0, 0, 0], spacing: [2, 3, 5],
+        } };
+        const data: number[] = [];
+        for (const x of [0, 2]) for (const y of [0, 3]) for (const z of [0, 5]) {
+            data.push(2 * x + 3 * y + x * y * z);
+        }
+        for (const point of [[0, 0, 0], [1, 1.5, 2.5], [2, 3, 5]]) {
+            const gradient: [number, number, number] = [0, 0, 0];
+            const [x, y, z] = point;
+            sampleField(field, data, point, gradient);
+            expect(gradient).toEqual([2 + y * z, 3 + x * z, x * y]);
+        }
+        const gradient: [number, number, number] = [0, 0, 0];
+        sampleField(grid, [0, 3, 0], [1], gradient);
+        expect(gradient).toEqual([0, 0, 0]);
+    });
+
     it("keeps a scalar distinct from a vector and returns immutable detached components", () => {
         expect(sampleField(uniform, 0)).toBe(0);
         expect(sampleField(uniform, [12])).toBe(12);

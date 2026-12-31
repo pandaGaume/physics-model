@@ -122,7 +122,7 @@ export function sampleContact(): IModelLink[] {
         {
             id: "Contact01", definition: "physics.contact", ini: "Corps01", fin: "Surface01",
             values: {
-                supportId: "Appui01", patchId: "Zone01", active: true,
+                supportId: "Appui01", patchId: "Zone01",
                 gap: -0.00981, contactPoint: [0, 0, 0], normal: [0, 0, 1], area: 0.01,
                 normalForce: 19.62, tangentialForce: [0, 0, 0], pressure: 1962,
             },

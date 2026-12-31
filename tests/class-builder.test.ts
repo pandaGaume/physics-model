@@ -10,22 +10,27 @@ import { compileModel, PhysicsSchema, TypescriptClassBuilder, type IModelDocumen
 
 type Classes = NonNullable<Parameters<ReturnType<typeof compileModel>["instantiate"]>[0]>;
 type NodeClass = new (...args: ConstructorParameters<typeof GraphNode>) => GraphNode;
+type LinkClass = new (...args: ConstructorParameters<typeof GraphOLink>) => GraphOLink;
 type A = GraphNode & { mass: number; label: string };
 type Audited = GraphOLink & { "example.factor:index": number; "example.audit:index": string };
 
 // Evaluate the builder's output for this fixed fixture only, with the two graph constructors as imports.
-function generated(schema: PhysicsSchema) {
+function generated(schema: PhysicsSchema, core = { GraphNode, GraphOLink }) {
     const source = new TypescriptClassBuilder(schema).build();
     expect(source).not.toMatch(/\b(?:Oatt|IProperty)\b/);
     const { outputText } = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     });
-    const exports = {} as { modelClasses: Classes; with_example_A(base: NodeClass): Classes["nodes"][string] };
+    const exports = {} as {
+        modelClasses: Classes;
+        with_example_A(base: NodeClass): Classes["nodes"][string];
+        with_example_signal(base: LinkClass): Classes["links"][string];
+    };
     runInNewContext(outputText, {
         exports,
         require(id: string) {
             if (id !== "@cyanmycelium/graph-core/graph") throw new Error("Unexpected module " + id);
-            return { GraphNode, GraphOLink };
+            return core;
         },
     }, { timeout: 1000, contextCodeGeneration: { strings: false, wasm: false } });
     return exports;
@@ -153,6 +158,87 @@ test("an older constructor registry cannot silently change the type of a native 
     });
     expect(() => compiled.instantiate(modelClasses)).toThrow(expect.objectContaining({ code: "CLASS_SCHEMA_MISMATCH" }));
     expect(compiled.instantiate(generated(model("string")).modelClasses).getProperty("a", "example.A.mass")).toBe("2");
+});
+
+test("an older mixin cannot change a native default inside a current registry", () => {
+    function model(slot: number) {
+        const schema = new PhysicsSchema();
+        schema.define("example.A");
+        schema.link("example.signal", "example.A", "example.A", { transient: true });
+        schema.attribute("example.signal", "slot", { kind: "integer", defaultValue: slot });
+        return { schema, ...generated(schema) };
+    }
+    const old = model(0), current = model(7);
+    const compiled = compileModel(current.schema, {
+        id: "client", revision: 1, nodes: [{ id: "a", definition: "example.A" }], links: [],
+    });
+    const table = current.modelClasses;
+    let calls = 0;
+    class Base extends GraphOLink {
+        constructor(...args: ConstructorParameters<typeof GraphOLink>) {
+            super(...args);
+            calls++;
+        }
+    }
+    const stale = old.with_example_signal(Base);
+    const links = { "example.signal": stale };
+    for (const classes of [{ ...table, links }, { nodes: {}, links }]) {
+        expect(() => compiled.instantiate(classes)).toThrow(expect.objectContaining({
+            code: "CLASS_SCHEMA_MISMATCH", subjectId: "example.signal",
+        }));
+    }
+    const ctor = current.with_example_signal(Base);
+    const graph = compiled.instantiate({ ...table, links: { "example.signal": ctor } });
+    expect(calls).toBe(0);
+    const view = graph.withSessionLinks([{ id: "s", definition: "example.signal", ini: "a", fin: "a" }]);
+    expect(calls).toBe(1);
+    expect(view.resolve("s")).toBeInstanceOf(Base);
+    expect(Reflect.get(view.resolve("s")!, "slot")).toBe(7);
+    expect(view.getProperty("s", "example.signal.slot")).toBe(7);
+});
+
+test("a signed registry must supply the right CLASS and LINK constructors even for unused declarations", () => {
+    const { compiled, modelClasses: table } = fixture();
+    const bad = (id: string) => expect.objectContaining({ code: "INVALID_CONSTRUCTOR", subjectId: id });
+    const links = { ...table.links }, nodes = { ...table.nodes };
+    delete links["example.signal"];
+    delete nodes["example.Right"];
+    expect(() => compiled.instantiate({ ...table, links })).toThrow(bad("example.signal"));
+    expect(() => compiled.instantiate({ ...table, nodes })).toThrow(bad("example.Right"));
+    for (const ctor of [GraphOLink, table.links["example.factor"]]) {
+        const mixed = { ...table, links: { ...links, "example.signal": ctor } };
+        expect(() => compiled.instantiate(mixed)).toThrow(bad("example.signal"));
+    }
+    const partial = { nodes: {}, links: { "example.signal": GraphOLink } };
+    expect(compiled.instantiate(partial).resolve("a")).toBeInstanceOf(GraphNode);
+});
+
+test("generated clients must share graph-core even for a LINK first used after startup", () => {
+    const schema = new PhysicsSchema();
+    schema.define("example.A");
+    schema.link("example.signal", "example.A", "example.A", { transient: true });
+    const compiled = compileModel(schema, {
+        id: "shared", revision: 1, nodes: [{ id: "a", definition: "example.A" }], links: [],
+    });
+    const shared = generated(schema).modelClasses;
+    const other = runInNewContext(`
+        class GraphNode {}
+        class GraphOLink extends GraphNode {}
+        ({ GraphNode, GraphOLink })
+    `, {}, { timeout: 1000, contextCodeGeneration: { strings: false, wasm: false } });
+    const foreign = generated(schema, other).modelClasses;
+    expect(foreign.schemaSignature).toBe(shared.schemaSignature);
+    for (const [table, id] of [["nodes", "example.A"], ["links", "example.signal"]] as const) {
+        const mixed = { ...shared, [table]: foreign[table] };
+        expect(() => compiled.instantiate(mixed)).toThrow(expect.objectContaining({
+            code: "INVALID_CONSTRUCTOR", subjectId: id, message: expect.stringContaining("@cyanmycelium/graph-core/graph"),
+        }));
+    }
+    const row = { id: "signal", definition: "example.signal", ini: "a", fin: "a" };
+    const view = compiled.instantiate(shared).withSessionLinks([row]);
+    expect(view.resolve("signal")).toBeInstanceOf(shared.links["example.signal"]);
+    expect(compiled.instantiate({ nodes: { "example.A": GraphNode }, links: { "example.signal": GraphOLink } })
+        .withSessionLinks([row]).resolve("signal")).toBeInstanceOf(GraphOLink);
 });
 
 test("custom bases must forward the definition and a factory cannot serve an unrelated definition", () => {

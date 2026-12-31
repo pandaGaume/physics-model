@@ -1,0 +1,16 @@
+{
+    "version": 1,
+    "job": "sweep",
+    "name": "snow-landing",
+    "graph": "snow-landing.spikypanda",
+    "run": { "dt": 0.002, "duration": 0.2, "settle": 0 },
+    "record": [
+        { "node": "run", "property": "revision", "as": "revision" },
+        { "node": "body", "property": "height", "as": "height" },
+        { "node": "contacts", "property": "normalForce", "as": "force" },
+        { "node": "contacts", "property": "pressure", "as": "pressure" },
+        { "node": "temperature", "property": "value", "as": "kelvin" }
+    ],
+    "summary": [{ "field": "pressure", "stat": "max" }],
+    "outputs": { "samples": true }
+}

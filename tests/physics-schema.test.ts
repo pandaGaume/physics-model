@@ -58,7 +58,7 @@ test("the two MCP phrase files cover exactly the catalogue with no inline wordin
             keys.push(id + ".description", id + ".instructions");
         }
     }
-    expect(keys).toHaveLength(2 * (18 + 26 + 77));
+    expect(keys).toHaveLength(2 * (18 + 26 + 76));
     keys.sort();
     for (const file of [english, french]) {
         expect(Object.keys(file)).toEqual(["phrases"]);

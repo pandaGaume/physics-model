@@ -1,0 +1,1002 @@
+{
+  "version": 4,
+  "layout": {
+    "nodes": [
+      {
+        "id": "step",
+        "typeId": "Physics.Model:step-source",
+        "x": 20,
+        "y": 5,
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "stepDuration",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "run",
+        "typeId": "Physics.Model:simulation",
+        "x": 340,
+        "y": 50,
+        "inputs": [
+          {
+            "name": "stepDuration",
+            "type": "float",
+            "direction": "input"
+          },
+          {
+            "name": "loads",
+            "type": "physics.loads",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "snapshot",
+            "type": "physics.snapshot",
+            "direction": "output"
+          },
+          {
+            "name": "report",
+            "type": "physics.report",
+            "direction": "output"
+          },
+          {
+            "name": "revision",
+            "type": "float",
+            "direction": "output"
+          },
+          {
+            "name": "clockSeconds",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "left",
+        "typeId": "Physics.Model:field-sample",
+        "x": 730,
+        "y": 0,
+        "inputs": [
+          {
+            "name": "snapshot",
+            "type": "physics.snapshot",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "value",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "right",
+        "typeId": "Physics.Model:field-sample",
+        "x": 730,
+        "y": 166,
+        "inputs": [
+          {
+            "name": "snapshot",
+            "type": "physics.snapshot",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "value",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "root",
+        "typeId": "Physics.Model:PhysicalSystem",
+        "x": 15,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "output"
+          },
+          {
+            "name": "gravityField",
+            "type": "physics.gravityField",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "wall",
+        "typeId": "Physics.Model:Interface",
+        "x": 725,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "input"
+          },
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "input"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "input"
+          },
+          {
+            "name": "bodyBoundary",
+            "type": "physics.bodyBoundary",
+            "direction": "input"
+          },
+          {
+            "name": "transferOnInterface",
+            "type": "physics.transferOnInterface",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "output"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "output"
+          },
+          {
+            "name": "interfaceField",
+            "type": "physics.interfaceField",
+            "direction": "output"
+          },
+          {
+            "name": "interfaceParticipant",
+            "type": "physics.interfaceParticipant",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "eos",
+        "typeId": "Physics.Model:ConstitutiveLaw",
+        "x": 370,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "lawForMedium",
+            "type": "physics.lawForMedium",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "flux",
+        "typeId": "Physics.Model:Transfer",
+        "x": 370,
+        "y": 975,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "transferOnInterface",
+            "type": "physics.transferOnInterface",
+            "direction": "output"
+          },
+          {
+            "name": "transferSource",
+            "type": "physics.transferSource",
+            "direction": "output"
+          },
+          {
+            "name": "transferDestination",
+            "type": "physics.transferDestination",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "a",
+        "typeId": "Physics.Model:FluidMedium",
+        "x": 1080,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "stateOf",
+            "type": "physics.stateOf",
+            "direction": "input"
+          },
+          {
+            "name": "interfaceParticipant",
+            "type": "physics.interfaceParticipant",
+            "direction": "input"
+          },
+          {
+            "name": "bodyMedium",
+            "type": "physics.bodyMedium",
+            "direction": "input"
+          },
+          {
+            "name": "lawForMedium",
+            "type": "physics.lawForMedium",
+            "direction": "input"
+          },
+          {
+            "name": "transferSource",
+            "type": "physics.transferSource",
+            "direction": "input"
+          },
+          {
+            "name": "transferDestination",
+            "type": "physics.transferDestination",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "represents",
+            "type": "physics.represents",
+            "direction": "output"
+          },
+          {
+            "name": "representationField",
+            "type": "physics.representationField",
+            "direction": "output"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "volume-a",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "x": 1435,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "input"
+          },
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "input"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "output"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "b",
+        "typeId": "Physics.Model:FluidMedium",
+        "x": 1080,
+        "y": 975,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "stateOf",
+            "type": "physics.stateOf",
+            "direction": "input"
+          },
+          {
+            "name": "interfaceParticipant",
+            "type": "physics.interfaceParticipant",
+            "direction": "input"
+          },
+          {
+            "name": "bodyMedium",
+            "type": "physics.bodyMedium",
+            "direction": "input"
+          },
+          {
+            "name": "lawForMedium",
+            "type": "physics.lawForMedium",
+            "direction": "input"
+          },
+          {
+            "name": "transferSource",
+            "type": "physics.transferSource",
+            "direction": "input"
+          },
+          {
+            "name": "transferDestination",
+            "type": "physics.transferDestination",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "represents",
+            "type": "physics.represents",
+            "direction": "output"
+          },
+          {
+            "name": "representationField",
+            "type": "physics.representationField",
+            "direction": "output"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "volume-b",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "x": 1435,
+        "y": 975,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "input"
+          },
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "input"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "output"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "output"
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": "time",
+        "fromNodeId": "step",
+        "toNodeId": "run",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "read-left",
+        "fromNodeId": "run",
+        "toNodeId": "left",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "read-right",
+        "fromNodeId": "run",
+        "toNodeId": "right",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "surface",
+        "fromNodeId": "flux",
+        "toNodeId": "wall",
+        "fromPortIndex": 0,
+        "toPortIndex": 5
+      },
+      {
+        "id": "from",
+        "fromNodeId": "flux",
+        "toNodeId": "a",
+        "fromPortIndex": 1,
+        "toPortIndex": 5
+      },
+      {
+        "id": "to",
+        "fromNodeId": "flux",
+        "toNodeId": "b",
+        "fromPortIndex": 2,
+        "toPortIndex": 6
+      },
+      {
+        "id": "occupies-a",
+        "fromNodeId": "a",
+        "toNodeId": "volume-a",
+        "fromPortIndex": 2,
+        "toPortIndex": 3
+      },
+      {
+        "id": "minus",
+        "fromNodeId": "wall",
+        "toNodeId": "a",
+        "fromPortIndex": 3,
+        "toPortIndex": 2
+      },
+      {
+        "id": "law-a",
+        "fromNodeId": "eos",
+        "toNodeId": "a",
+        "fromPortIndex": 0,
+        "toPortIndex": 4
+      },
+      {
+        "id": "occupies-b",
+        "fromNodeId": "b",
+        "toNodeId": "volume-b",
+        "fromPortIndex": 2,
+        "toPortIndex": 3
+      },
+      {
+        "id": "plus",
+        "fromNodeId": "wall",
+        "toNodeId": "b",
+        "fromPortIndex": 3,
+        "toPortIndex": 2
+      },
+      {
+        "id": "law-b",
+        "fromNodeId": "eos",
+        "toNodeId": "b",
+        "fromPortIndex": 0,
+        "toPortIndex": 4
+      },
+      {
+        "id": "in-wall",
+        "fromNodeId": "root",
+        "toNodeId": "wall",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "in-eos",
+        "fromNodeId": "root",
+        "toNodeId": "eos",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "in-flux",
+        "fromNodeId": "root",
+        "toNodeId": "flux",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "in-a",
+        "fromNodeId": "root",
+        "toNodeId": "a",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "in-volume-a",
+        "fromNodeId": "root",
+        "toNodeId": "volume-a",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "in-b",
+        "fromNodeId": "root",
+        "toNodeId": "b",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "in-volume-b",
+        "fromNodeId": "root",
+        "toNodeId": "volume-b",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      }
+    ]
+  },
+  "model": {
+    "nodes": [
+      {
+        "id": "step",
+        "typeId": "Physics.Model:step-source",
+        "label": "Step duration (s)",
+        "data": {
+          "stepDuration": 0.01
+        }
+      },
+      {
+        "id": "run",
+        "typeId": "Physics.Model:simulation",
+        "label": "Nitrogen diffusion",
+        "data": {
+          "systemId": "root"
+        }
+      },
+      {
+        "id": "left",
+        "typeId": "Physics.Model:field-sample",
+        "label": "Pressure A (Pa)",
+        "data": {
+          "ownerId": "a",
+          "role": "pressure"
+        }
+      },
+      {
+        "id": "right",
+        "typeId": "Physics.Model:field-sample",
+        "label": "Pressure B (Pa)",
+        "data": {
+          "ownerId": "b",
+          "role": "pressure"
+        }
+      },
+      {
+        "id": "root",
+        "typeId": "Physics.Model:PhysicalSystem",
+        "label": "root",
+        "data": {}
+      },
+      {
+        "id": "wall",
+        "typeId": "Physics.Model:Interface",
+        "label": "wall",
+        "data": {
+          "dimension": 2,
+          "embeddingDimension": 3,
+          "measure": 1,
+          "geometry": {
+            "kind": "plane",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "normal": [
+              1,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      {
+        "id": "eos",
+        "typeId": "Physics.Model:ConstitutiveLaw",
+        "label": "eos",
+        "data": {
+          "kernelKind": "idealGas",
+          "parameters": {
+            "kind": "idealGas"
+          }
+        }
+      },
+      {
+        "id": "flux",
+        "typeId": "Physics.Model:Transfer",
+        "label": "flux",
+        "data": {
+          "kernelKind": "molarDiffusion",
+          "parameters": {
+            "kind": "molarDiffusion",
+            "speciesId": "N2",
+            "diffusivity": 0.01,
+            "pathLength": 1
+          }
+        }
+      },
+      {
+        "id": "a",
+        "typeId": "Physics.Model:FluidMedium",
+        "label": "a",
+        "data": {
+          "phase": "gas",
+          "thermalMode": "fixed",
+          "initialTemperature": 300,
+          "initialMoles": [
+            {
+              "speciesId": "N2",
+              "molarMass": 0.028,
+              "moles": 1
+            }
+          ]
+        }
+      },
+      {
+        "id": "volume-a",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "label": "volume-a",
+        "data": {
+          "dimension": 3,
+          "embeddingDimension": 3,
+          "geometry": {
+            "kind": "box",
+            "min": [
+              -1,
+              0,
+              0
+            ],
+            "max": [
+              0,
+              1,
+              1
+            ]
+          }
+        }
+      },
+      {
+        "id": "b",
+        "typeId": "Physics.Model:FluidMedium",
+        "label": "b",
+        "data": {
+          "phase": "gas",
+          "thermalMode": "fixed",
+          "initialTemperature": 300,
+          "initialMoles": [
+            {
+              "speciesId": "N2",
+              "molarMass": 0.028,
+              "moles": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "volume-b",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "label": "volume-b",
+        "data": {
+          "dimension": 3,
+          "embeddingDimension": 3,
+          "geometry": {
+            "kind": "box",
+            "min": [
+              0,
+              0,
+              0
+            ],
+            "max": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "time",
+        "typeId": "Core.Execution:channel",
+        "from": {
+          "node": "step",
+          "port": "stepDuration"
+        },
+        "to": {
+          "node": "run",
+          "port": "stepDuration"
+        },
+        "data": {}
+      },
+      {
+        "id": "read-left",
+        "typeId": "Core.Execution:channel",
+        "from": {
+          "node": "run",
+          "port": "snapshot"
+        },
+        "to": {
+          "node": "left",
+          "port": "snapshot"
+        },
+        "data": {}
+      },
+      {
+        "id": "read-right",
+        "typeId": "Core.Execution:channel",
+        "from": {
+          "node": "run",
+          "port": "snapshot"
+        },
+        "to": {
+          "node": "right",
+          "port": "snapshot"
+        },
+        "data": {}
+      },
+      {
+        "id": "surface",
+        "typeId": "Physics.Model:transferOnInterface",
+        "from": {
+          "node": "flux",
+          "port": "transferOnInterface"
+        },
+        "to": {
+          "node": "wall",
+          "port": "transferOnInterface"
+        },
+        "data": {
+          "mode": "exposed"
+        }
+      },
+      {
+        "id": "from",
+        "typeId": "Physics.Model:transferSource",
+        "from": {
+          "node": "flux",
+          "port": "transferSource"
+        },
+        "to": {
+          "node": "a",
+          "port": "transferSource"
+        },
+        "data": {}
+      },
+      {
+        "id": "to",
+        "typeId": "Physics.Model:transferDestination",
+        "from": {
+          "node": "flux",
+          "port": "transferDestination"
+        },
+        "to": {
+          "node": "b",
+          "port": "transferDestination"
+        },
+        "data": {}
+      },
+      {
+        "id": "occupies-a",
+        "typeId": "Physics.Model:occupies",
+        "from": {
+          "node": "a",
+          "port": "occupies"
+        },
+        "to": {
+          "node": "volume-a",
+          "port": "occupies"
+        },
+        "data": {}
+      },
+      {
+        "id": "minus",
+        "typeId": "Physics.Model:interfaceParticipant",
+        "from": {
+          "node": "wall",
+          "port": "interfaceParticipant"
+        },
+        "to": {
+          "node": "a",
+          "port": "interfaceParticipant"
+        },
+        "data": {
+          "role": "a",
+          "side": "minus"
+        }
+      },
+      {
+        "id": "law-a",
+        "typeId": "Physics.Model:lawForMedium",
+        "from": {
+          "node": "eos",
+          "port": "lawForMedium"
+        },
+        "to": {
+          "node": "a",
+          "port": "lawForMedium"
+        },
+        "data": {
+          "role": "equationOfState"
+        }
+      },
+      {
+        "id": "occupies-b",
+        "typeId": "Physics.Model:occupies",
+        "from": {
+          "node": "b",
+          "port": "occupies"
+        },
+        "to": {
+          "node": "volume-b",
+          "port": "occupies"
+        },
+        "data": {}
+      },
+      {
+        "id": "plus",
+        "typeId": "Physics.Model:interfaceParticipant",
+        "from": {
+          "node": "wall",
+          "port": "interfaceParticipant"
+        },
+        "to": {
+          "node": "b",
+          "port": "interfaceParticipant"
+        },
+        "data": {
+          "role": "b",
+          "side": "plus"
+        }
+      },
+      {
+        "id": "law-b",
+        "typeId": "Physics.Model:lawForMedium",
+        "from": {
+          "node": "eos",
+          "port": "lawForMedium"
+        },
+        "to": {
+          "node": "b",
+          "port": "lawForMedium"
+        },
+        "data": {
+          "role": "equationOfState"
+        }
+      },
+      {
+        "id": "in-wall",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "root",
+          "port": "includes"
+        },
+        "to": {
+          "node": "wall",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "in-eos",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "root",
+          "port": "includes"
+        },
+        "to": {
+          "node": "eos",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "in-flux",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "root",
+          "port": "includes"
+        },
+        "to": {
+          "node": "flux",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "in-a",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "root",
+          "port": "includes"
+        },
+        "to": {
+          "node": "a",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "in-volume-a",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "root",
+          "port": "includes"
+        },
+        "to": {
+          "node": "volume-a",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "in-b",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "root",
+          "port": "includes"
+        },
+        "to": {
+          "node": "b",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "in-volume-b",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "root",
+          "port": "includes"
+        },
+        "to": {
+          "node": "volume-b",
+          "port": "includes"
+        },
+        "data": {}
+      }
+    ]
+  }
+}

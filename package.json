@@ -16,21 +16,24 @@
         ".": { "types": "./dist/model/index.d.ts", "import": "./dist/model/index.js" },
         "./model": { "types": "./dist/model/index.d.ts", "import": "./dist/model/index.js" },
         "./classical": { "types": "./dist/classical/index.d.ts", "import": "./dist/classical/index.js" },
+        "./plugin": { "types": "./dist/plugin/index.d.ts", "import": "./dist/plugin/index.js" },
         "./grammars": { "types": "./dist/grammars.d.ts", "import": "./dist/grammars.js" }
     },
     "scripts": {
-        "build": "tsc -p tsconfig.build.json",
-        "typecheck": "tsc --noEmit",
+        "build": "tsc -p tsconfig.build.json && node browser/build.mjs",
+        "typecheck": "tsc --noEmit && tsc -p browser/tsconfig.json",
         "test": "vitest run tests/",
+        "test:studio": "vitest run --config validation/studio/vitest.config.mjs",
         "check": "npm run build && npm run typecheck && npm test && npm run check --workspace @cyanmycelium/physics-model-validation"
     },
     "dependencies": {
-        "@cyanmycelium/graph-core": "file:../graph-core/node",
+        "@cyanmycelium/graph-core": "^0.6.0",
         "@cyanmycelium/mcp-core": "^1.6.0",
         "@spacexr/quantia": "^0.3.0"
     },
     "devDependencies": {
         "@types/node": "^20.11.0",
+        "esbuild": "^0.27.7",
         "typescript": "^5.9.3",
         "vitest": "4.1.11"
     }

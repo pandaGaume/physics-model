@@ -4,18 +4,18 @@
  */
 
 import {
-    GraphAtt, GraphLink, GraphNode, GraphOLink, checkInstance,
+    GraphAtt, GraphLink, GraphNode, GraphOLink, checkInstance, isChildRelation,
     type IAtt, type IClass, type INode, type IOlink, type IProperty,
 } from "@cyanmycelium/graph-core/graph";
 import {
     freezeData, type ICompiledModel, ModelError, type IModelDocument, type IModelLink, type IModelNode,
     type IDefinitionView, type IInstanceView, type IModelClasses, type IRelationView,
-    type IModelProperty, type IPhysicsModel, type IResourceRef,
+    type IModelProperty, type IPhysicsModel, type IResourceRef, type ISessionGraph,
 } from "./contracts.js";
 import { copyData, readDocument, readLinks } from "./document.js";
-import { bindSessionLinks, compileLayouts, type Layout } from "./layout.js";
+import { bindImplicitFields, bindSessionLinks, checkLinkShape, compileLayouts, type Layout } from "./layout.js";
 import { matches, type PhysicsSchema, type SessionRule } from "./schema.js";
-import { schemaSignature } from "./signature.js";
+import { checkedSnapshot, constructorKey, schemaSignature } from "./signature.js";
 import { components, Revision } from "./revision.js";
 
 class Property extends GraphNode implements IProperty {
@@ -25,7 +25,51 @@ class Property extends GraphNode implements IProperty {
     }
 }
 
-class Model implements IPhysicsModel {
+type Navigation = Pick<IPhysicsModel, "resolve" | "incoming" | "outgoing">;
+type ReadAttribute = (id: string, attId: string) => unknown;
+
+const generatedContract = Symbol.for(constructorKey);
+
+// Check even unused transient constructors before opening a graph. A bundler
+// can load two copies of graph-core with identical schemas but different prototypes.
+function bindClasses(classes: IModelClasses, schema: PhysicsSchema, signature: string): IModelClasses {
+    const signed = classes.schemaSignature !== undefined;
+    const nodes = Object.freeze({ ...classes.nodes }), links = Object.freeze({ ...classes.links });
+    for (const [table, base, name] of [[nodes, GraphNode, "GraphNode"], [links, GraphOLink, "GraphOLink"]] as const) {
+        for (const [id, ctor] of Object.entries(table)) {
+            const prototype = ctor?.prototype;
+            const isLink = prototype === GraphOLink.prototype || prototype instanceof GraphOLink;
+            if ((prototype !== base.prototype && !(prototype instanceof base)) || isLink !== (base === GraphOLink)) {
+                throw new ModelError("INVALID_CONSTRUCTOR", id,
+                    `Expected ${name} from the same @cyanmycelium/graph-core/graph module as the compiled model`);
+            }
+            // A client subclass inherits the contract of its generated base.
+            const contract = Reflect.get(ctor, generatedContract) as { id: string; schemaSignature: string } | undefined;
+            if (!contract) {
+                if (!signed) continue;
+                throw new ModelError("INVALID_CONSTRUCTOR", id, "Missing generated contract. Regenerate the client classes");
+            }
+            if (contract.id !== id) {
+                throw new ModelError("INVALID_CONSTRUCTOR", id, "Constructor belongs to " + contract.id);
+            }
+            if (contract.schemaSignature !== (classes.schemaSignature ?? signature)) {
+                throw new ModelError("CLASS_SCHEMA_MISMATCH", id, "Regenerate this constructor for the current schema");
+            }
+        }
+    }
+    // Hand-written partial tables retain the generic fallback for omitted types.
+    if (signed) {
+        for (const type of schema.definitions()) {
+            if (type instanceof GraphAtt || schema.isAbstract(type)) continue;
+            if (!Object.hasOwn(type instanceof GraphLink ? links : nodes, type.id)) {
+                throw new ModelError("INVALID_CONSTRUCTOR", type.id, "Missing constructor in the generated registry");
+            }
+        }
+    }
+    return { schemaSignature: classes.schemaSignature, nodes, links };
+}
+
+class Model implements ISessionGraph {
     readonly id: string;
     readonly revision: number;
     readonly #items = new Map<string, INode>();
@@ -36,8 +80,11 @@ class Model implements IPhysicsModel {
     readonly #classes?: IModelClasses;
     readonly #signature: string;
     #components: ReadonlyMap<string, string> = new Map();
+    // Only native Child relations participate. A session layer shares the design's index.
+    #parents?: Map<string, IOlink>;
     #revision?: Revision;
     #base?: Model;
+    #sessionSource?: Model;
     #temporary: readonly IModelLink[] = [];
     #sessionRule?: SessionRule;
 
@@ -60,7 +107,7 @@ class Model implements IPhysicsModel {
     /** The only path from an unchecked document to a graph. */
     static compile(builder: PhysicsSchema, document: unknown): Model {
         const doc = readDocument(document);
-        const schema = builder.snapshot();
+        const schema = checkedSnapshot(builder);
         const design = new Model(schema, compileLayouts(schema), doc);
         design.#bindDesign(doc);
         design.#components = components(doc);
@@ -86,29 +133,81 @@ class Model implements IPhysicsModel {
         this.#wire(doc.links);
     }
 
+    #parentLink(id: string): IOlink | undefined {
+        return this.#parents?.get(id) ?? (this.#base && this.#base.#parentLink(id));
+    }
+
+    #connect(link: IOlink, ini: INode, fin: INode): void {
+        // GraphNode.add replaces a local Child by disposing it. An immutable view must
+        // reject a second parent before wiring, including one inherited from the design.
+        if (isChildRelation(link)) {
+            const previous = this.#parentLink(fin.id);
+            if (previous) {
+                throw new ModelError("MULTIPLE_PARENTS", fin.id,
+                    `Conflicting Child relations ${previous.id} (${previous.class!.id}) and ${link.id} (${link.class!.id})`);
+            }
+            (this.#parents ??= new Map()).set(fin.id, link);
+        }
+        link.oini = ini;
+        link.ofin = fin;
+    }
+
+    // Follow the completed hierarchy once, regardless of insertion order. A cycle
+    // introduced by this layer must include at least one of its new Child edges.
+    #checkHierarchy(): void {
+        if (!this.#parents) return;
+        const done = new Set<string>(), path = new Set<string>();
+        for (const child of this.#parents.keys()) {
+            let id = child;
+            while (!done.has(id)) {
+                const link = this.#parentLink(id);
+                if (!link) break;
+                if (path.has(id)) {
+                    const chain = [...path];
+                    const cycle = [...chain.slice(chain.indexOf(id)), id];
+                    throw new ModelError("HIERARCHY_CYCLE", link.id, "Child hierarchy cycle " + cycle.join(" <- "));
+                }
+                path.add(id);
+                id = link.oini!.id;
+            }
+            for (const visited of path) done.add(visited);
+            path.clear();
+        }
+    }
+
     #wire(rows: readonly IModelNode[]): void {
         for (const row of rows) {
             const node = this.#require(row.id);
             if ("ini" in row) {
-                const link = node as IOlink;
                 const edge = row as IModelLink;
-                link.oini = this.#endpoint(edge, edge.ini);
-                link.ofin = this.#endpoint(edge, edge.fin);
+                this.#connect(node as IOlink, this.#endpoint(edge, edge.ini), this.#endpoint(edge, edge.fin));
             }
-            for (const [name, value] of Object.entries(row.values ?? {})) {
-                this.#bind(node, name, value);
+            this.#bindFields(node, row);
+        }
+    }
+
+    #bindFields(node: INode, row: IModelNode): void {
+        for (const [name, value] of Object.entries(row.values ?? {})) {
+            this.#bind(node, name, value);
+        }
+        for (const [name, id] of Object.entries(row.refs ?? {})) {
+            const property = this.#lookup(id);
+            if (!(property instanceof Property)) {
+                throw new ModelError("INVALID_REFERENCE", row.id, `Unknown property ${id}`);
             }
-            for (const [name, id] of Object.entries(row.refs ?? {})) {
-                const property = this.#lookup(id);
-                if (!(property instanceof Property)) {
-                    throw new ModelError("INVALID_REFERENCE", row.id, `Unknown property ${id}`);
-                }
-                this.#bind(node, name, property.value, property);
+            this.#bind(node, name, property.value, property);
+        }
+        // Only the effective reference needs a descriptor. An inline value or a
+        // materialized property can legitimately replace an unused default.
+        for (const { att, id } of this.#layouts.get(node.class!)!.defaultResources) {
+            if (!this.#fields.get(node)!.has(att) && !this.resource(id)) {
+                throw new ModelError("RESOURCE_MISSING", node.id, "Unknown resource " + id + " for " + att.id);
             }
         }
     }
 
     #seal(): void {
+        this.#checkHierarchy();
         this.#revision?.seal();
         // Freeze both adjacency lists before exposing any endpoint to a validation rule.
         for (const node of this.#items.values()) {
@@ -243,6 +342,7 @@ class Model implements IPhysicsModel {
     }
 
     definitionId(id: string): string {
+        if (this.#base && !this.#items.has(id)) return this.#base.definitionId(id);
         return this.#require(id).class!.id;
     }
 
@@ -261,14 +361,34 @@ class Model implements IPhysicsModel {
     }
 
     incoming(id: string, linkId?: string): readonly IRelationView[] {
-        return this.#require(id).opsc(link => linkId === undefined || this.isA(link.id, linkId)) as readonly IRelationView[];
+        return this.#relations(id, "opsc", linkId);
     }
 
     outgoing(id: string, linkId?: string): readonly IRelationView[] {
-        return this.#require(id).onsc(link => linkId === undefined || this.isA(link.id, linkId)) as readonly IRelationView[];
+        return this.#relations(id, "onsc", linkId);
+    }
+
+    #relations(id: string, direction: "onsc" | "opsc", linkId?: string): readonly IRelationView[] {
+        const type = linkId === undefined ? undefined : this.#schema.definition(linkId);
+        // A transient LINK cannot specialize a persistent one. Filter permanent adjacency on the
+        // design before projecting results, without constructing the queried node or unrelated LINKs.
+        if (this.#revision && type instanceof GraphLink && !this.#layouts.get(type)!.transient && !this.#items.has(id)) {
+            const result: IOlink[] = [];
+            for (const link of this.#base!.#require(id)[direction]()) {
+                if (this.#layouts.get(link.class!)!.hierarchy.has(type)) {
+                    result.push(this.#revision.view(link) as IOlink);
+                }
+            }
+            return result as readonly IRelationView[];
+        }
+        const node = this.#require(id);
+        if (linkId === undefined) return node[direction]() as readonly IRelationView[];
+        if (!type) return [];
+        return node[direction](link => this.#layouts.get(link.class!)!.hierarchy.has(type)) as readonly IRelationView[];
     }
 
     ends(id: string): { ini: string; fin: string } {
+        if (this.#base && !this.#items.has(id)) return this.#base.ends(id);
         const link = this.#require(id);
         if (!(link instanceof GraphOLink) || !link.oini || !link.ofin) {
             throw new ModelError("INVALID_LINK", id, "Expected a connected relation");
@@ -312,6 +432,7 @@ class Model implements IPhysicsModel {
 
     toDocument(): IModelDocument {
         if (this.#base) return this.#base.toDocument();
+        if (this.#sessionSource) return this.#sessionSource.toDocument();
         const doc: IModelDocument = { id: this.id, revision: this.revision, nodes: [], links: [] };
         for (const item of this.#items.values()) {
             if (this.#transient(item)) continue;
@@ -349,9 +470,7 @@ class Model implements IPhysicsModel {
         for (const [item, fields] of this.#fields) {
             const target = local(item);
             if (item instanceof GraphOLink) {
-                const link = target as IOlink;
-                link.oini = local(item.oini!);
-                link.ofin = local(item.ofin!);
+                copy.#connect(target as IOlink, local(item.oini!), local(item.ofin!));
             }
             for (const [att, property] of fields) {
                 if (property) {
@@ -365,39 +484,41 @@ class Model implements IPhysicsModel {
         }
     }
 
-    clone(classes?: IModelClasses): Model {
+    #copy(classes?: IModelClasses): Model {
         if (classes?.schemaSignature !== undefined && classes.schemaSignature !== this.#signature) {
             throw new ModelError("CLASS_SCHEMA_MISMATCH", this.id, "Regenerate the classes for this schema");
         }
-        const constructors = classes ? {
-            schemaSignature: classes.schemaSignature,
-            nodes: Object.freeze({ ...classes.nodes }),
-            links: Object.freeze({ ...classes.links }),
-        } : this.#classes;
         // Keep the layer boundary so a subsequent addition still sees all previous transient links.
         const copy = this.#base
             ? this.#base.clone(classes).#layer(this.#temporary)
-            : new Model(this.#schema, this.#layouts, this, constructors);
+            : new Model(this.#schema, this.#layouts, this,
+                classes ? bindClasses(classes, this.#schema, this.#signature) : this.#classes);
         this.#copyLocal(copy);
+        copy.#sessionSource = this.#sessionSource;
+        return copy;
+    }
+
+    clone(classes?: IModelClasses): Model {
+        const copy = this.#copy(classes);
         copy.#seal();
         return copy;
     }
 
     // Share frozen, already bound values. Only the local adjacency and endpoint identities change.
-    #project(item: INode, revision: Model): INode {
+    #project(item: INode, owner: (id: string) => INode, read?: ReadAttribute): INode {
         if (item instanceof Property) {
             const property = new Property(item.owner, item.att, item.value);
             property.id = item.id;
-            Object.defineProperty(property, "owner", { get: () => revision.#require(item.owner.id) });
+            Object.defineProperty(property, "owner", { get: () => owner(item.owner.id) });
             return property;
         }
         const fields = this.#fields.get(item);
-        if (!fields && this.#base) return this.#base.#project(item, revision);
+        if (!fields && this.#base) return this.#base.#project(this.#base.#require(item.id), owner);
         const target = this.#newInstance(item.class!);
         target.id = item.id;
         for (const att of fields!.keys()) {
             const name = this.#schema.attributeKeys.get(att)!;
-            Object.defineProperty(target, name, { value: Reflect.get(item, name) });
+            Object.defineProperty(target, name, { value: read?.(item.id, att.id) ?? Reflect.get(item, name) });
         }
         return target;
     }
@@ -407,9 +528,25 @@ class Model implements IPhysicsModel {
         copy.#base = this;
         if (rows.length) {
             copy.#temporary = rows;
-            copy.#revision = new Revision(rows, this.#components, id => this.#lookup(id), item => this.#project(item, copy));
+            const owner = (id: string) => copy.#require(id);
+            copy.#revision = new Revision(rows, this.#components, id => this.#lookup(id), item => this.#project(item, owner));
         }
         return copy;
+    }
+
+    // Keep an already bound topology and create only the instances actually
+    // visited in this view. The identity map belongs to this view exclusively.
+    projectValues(read: ReadAttribute): Navigation {
+        const owner = (id: string): INode => view.resolve(id)!;
+        const view = new Revision(this.#revision ?? this.#temporary, this.#components, id => this.#lookup(id),
+            item => this.#project(item, owner, read));
+        view.seal();
+        const project = (link: IRelationView) => view.view(link as IOlink) as IOlink as IRelationView;
+        return {
+            resolve: id => view.resolve(id) as IInstanceView | undefined,
+            incoming: (id, type) => this.incoming(id, type).map(project),
+            outgoing: (id, type) => this.outgoing(id, type).map(project),
+        };
     }
 
     sessionKey(definition: string, name: string): string {
@@ -417,17 +554,45 @@ class Model implements IPhysicsModel {
         return att ? this.#schema.attributeKeys.get(att) ?? name : name;
     }
 
-    /** Bind synthetic fields once per session, outside the persisted design. */
-    withImplicitFields(rows: readonly IModelNode[]): Model {
-        if (!rows.length) return this;
-        const copy = this.#layer([]);
-        for (const row of rows) {
-            copy.#allocate(row, false, false);
-            const node = copy.#require(row.id);
-            for (const [name, value] of Object.entries(row.values!)) {
-                const att = this.#schema.definition(row.definition + "." + name) as IAtt;
-                copy.#bind(node, this.#schema.attributeKeys.get(att)!, value);
+    // A proposed LINK has no instance yet. Restrict its key to the actual inherited declaration.
+    sessionLinkKey(definition: string, owner: string, name: string): string | undefined {
+        const type = this.#schema.definition(definition);
+        const base = this.#schema.definition(owner);
+        if (!(type instanceof GraphLink) || !base || !this.#layouts.get(type)!.hierarchy.has(base)) return undefined;
+        return this.sessionKey(owner, name);
+    }
+
+    /** Complete the session copy before sealing its native nodes and adjacency lists. */
+    withImplicitFields(nodes: readonly IModelNode[], links: readonly IModelLink[], classes?: IModelClasses): Model {
+        const copy = this.#copy(classes);
+        if (nodes.length) {
+            copy.#sessionSource = this;
+            const rows = [...nodes, ...links].map(row => {
+                copy.#allocate(row, "ini" in row, false);
+                if (!row.values) return row;
+                const values: Record<string, unknown> = {};
+                for (const [name, value] of Object.entries(row.values)) {
+                    values[this.sessionKey(row.definition, name)] = value;
+                }
+                return { ...row, values };
+            });
+            copy.#wire(rows);
+            const added = new Map(rows.map(row => {
+                const item = copy.#require(row.id);
+                return [item, copy.#fields.get(item)!] as const;
+            }));
+            bindImplicitFields(added, copy.#layouts);
+            // A medium and its domain already share a component via occupies.
+            // Extend that component so all navigation paths see the same field
+            // instance even while a temporary contact targets its owner.
+            const groups = new Map(this.#components);
+            for (const { id, ini, fin } of links) {
+                const owner = this.#items.has(ini) ? ini : fin;
+                const root = this.#components.get(owner) ?? owner;
+                groups.set(ini === owner ? fin : ini, root);
+                groups.set(id, root);
             }
+            copy.#components = groups;
         }
         copy.#seal();
         return copy;
@@ -442,12 +607,36 @@ class Model implements IPhysicsModel {
         for (const value of fields.values()) if (value?.owner === item) members.add(value.id);
     }
 
+    /** A session can only add adjacency to components containing one of its members. */
+    independentOf(members: ReadonlySet<string>): (id: string) => boolean {
+        const roots = new Set<string>();
+        for (const id of members) roots.add(this.#components.get(id) ?? id);
+        // Unknown IDs may belong to a new temporary relation. Resolve those on the live revision.
+        return id => !roots.has(this.#components.get(id) ?? id) && this.#lookup(id) !== undefined;
+    }
+
     withSessionLinks(links: readonly IModelLink[]): IPhysicsModel {
         return this.attach(readLinks(links));
     }
 
+    // Check discarded contributions in isolation. Their endpoints can span two generations
+    // of a patch, but only surviving LINKs participate in cardinalities and interactions.
+    checkRetired(rows: readonly IModelLink[], endpoints: readonly IModelLink[]): void {
+        // Resolve both ends without using GraphOLink setters. These proposals never
+        // belong to the same hierarchy and must not mutate adjacency, even in a draft.
+        const draft = this.#layer([]);
+        for (const row of endpoints) draft.#allocate(row, true, true);
+        for (const row of rows) draft.#allocate(row, true, true);
+        for (const row of rows) {
+            const link = draft.#require(row.id) as IOlink;
+            const ini = draft.#endpoint(row, row.ini), fin = draft.#endpoint(row, row.fin);
+            draft.#bindFields(link, row);
+            checkLinkShape(link, draft.#fields.get(link)!, this.#layouts, ini, fin);
+        }
+    }
+
     /** Internal entry for contributions already detached from their evaluator. */
-    attach(rows: readonly IModelLink[]): IPhysicsModel {
+    attach(rows: readonly IModelLink[]): Model {
         if (!rows.length) return this.clone();
         const copy = this.#revision ? this.#base!.#layer([...this.#temporary, ...rows]) : this.#layer(rows);
         if (this.#revision) this.#copyLocal(copy);
@@ -464,39 +653,73 @@ class Model implements IPhysicsModel {
     }
 }
 
-/** @internal Look up the compiled native key of an ATT when constructing session rows. */
-export function sessionKey(design: IPhysicsModel, definition: string, name: string): string {
-    return design instanceof Model ? design.sessionKey(definition, name) : name;
+/** @internal Inspect a proposed inline or aliased ATT without binding a partial session graph. */
+export function sessionLinkValue(design: ISessionGraph, row: IModelLink, owner: string, name: string): unknown {
+    const key = design.sessionLinkKey(row.definition, owner, name);
+    if (!key) return undefined;
+    const ref = row.refs?.[key];
+    return ref === undefined ? row.values?.[key] : (design.resolve(ref) as Property | undefined)?.value;
+}
+
+// Collect the field bindings on the already frozen design. The session can then
+// instantiate each native constructor just once, including any implicit fields.
+const sessionSources = new WeakMap<ICompiledModel, ISessionGraph>();
+
+/** @internal Resolve the design without running client constructors before fields are known. */
+export function sessionSource(compiled: ICompiledModel): IPhysicsModel {
+    return sessionSources.get(compiled) ?? compiled.instantiate();
+}
+
+const operations = [
+    "withImplicitFields", "includeOwned", "independentOf", "sessionKey", "sessionLinkKey",
+    "attach", "checkRetired", "projectValues",
+] as const satisfies readonly (keyof ISessionGraph)[];
+
+function supportsSession(graph: IPhysicsModel): graph is ISessionGraph {
+    return operations.every(key => typeof (graph as Partial<ISessionGraph>)[key] === "function");
+}
+
+/** @internal A read-only adapter may delegate clone to the graph that owns the compiled indexes. */
+export function sessionGraph(design: IPhysicsModel): ISessionGraph {
+    if (supportsSession(design)) return design;
+    const graph = design.clone();
+    if (supportsSession(graph)) return graph;
+    throw new ModelError("UNSUPPORTED_SESSION_MODEL", design.id,
+        "Expected an ISessionGraph or an adapter whose clone returns one");
 }
 
 /** @internal Resolve the additional fields available to a classical session. */
 export function bindSessionScope(
-    design: IPhysicsModel, rows: readonly IModelNode[], members: Set<string>,
-): IPhysicsModel {
-    const graph = design instanceof Model ? design.withImplicitFields(rows) : design;
+    design: IPhysicsModel, rows: readonly IModelNode[], links: readonly IModelLink[],
+    members: Set<string>, classes?: IModelClasses,
+) {
+    const graph = sessionGraph(design).withImplicitFields(rows, links, classes);
+    if (!supportsSession(graph)) throw new ModelError("UNSUPPORTED_SESSION_MODEL", design.id, "Incomplete session graph");
+    for (const row of [...rows, ...links]) {
+        if (!graph.isA(row.id, row.definition)) {
+            throw new ModelError("INVALID_INSTANCE", row.id, "Missing session instance of " + row.definition);
+        }
+    }
     // Visiting later additions to the set closes the scope over local relations, including LINK to LINK.
     for (const id of members) {
         const item = graph.resolve(id);
         if (!item) continue;
-        if (graph instanceof Model) graph.includeOwned(id, members);
+        graph.includeOwned(id, members);
         for (const link of item.onsc()) if (members.has(link.ofin!.id)) members.add(link.id);
         for (const link of item.opsc()) if (members.has(link.oini!.id)) members.add(link.id);
     }
-    return graph;
-}
-
-/** @internal Bind rows already copied by readLinks at the evaluator boundary. */
-export function attachSessionLinks(design: IPhysicsModel, rows: readonly IModelLink[]): IPhysicsModel {
-    return design instanceof Model ? design.attach(rows) : design.withSessionLinks(rows);
+    return { design: graph, independent: graph.independentOf(members) };
 }
 
 /** Compile a design once. The result can instantiate independent graphs without running design checks again. */
 export function compileModel(schema: PhysicsSchema, document: unknown): ICompiledModel {
     const design = Model.compile(schema, document);
-    return Object.freeze({
+    const compiled = Object.freeze({
         id: design.id, revision: design.revision,
         instantiate: (classes?: IModelClasses) => design.clone(classes),
     });
+    sessionSources.set(compiled, design);
+    return compiled;
 }
 
 /** Design-time convenience for compiling a document and returning its first resolved graph. */

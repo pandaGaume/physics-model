@@ -3,8 +3,24 @@
  * It detects incompatible fields, inheritance or link contracts before instances are bound.
  */
 
-import { GraphAtt, GraphLink } from "@cyanmycelium/graph-core/graph";
+import { GraphAtt, GraphClass, GraphLink } from "@cyanmycelium/graph-core/graph";
+import { ModelError } from "./contracts.js";
 import type { PhysicsSchema } from "./schema.js";
+
+// Shared by independent generated modules and compiler copies in the same process.
+export const constructorKey = "@cyanmycelium/physics-model/constructor";
+
+/** Classify the provider's declarations only after checking the consumer's graph-core identity. */
+export function checkedSnapshot(builder: PhysicsSchema): PhysicsSchema {
+    const snapshot = builder.snapshot();
+    for (const type of snapshot.definitions()) {
+        if (!(type instanceof GraphClass)) {
+            throw new ModelError("INCOMPATIBLE_GRAPH_CORE", type.id,
+                "The schema provider, generator and compiler must share @cyanmycelium/graph-core/graph");
+        }
+    }
+    return snapshot;
+}
 
 /** Canonical structural contract of a checked schema. Validators stay on the design side. */
 export function schemaSignature(snapshot: PhysicsSchema): string {

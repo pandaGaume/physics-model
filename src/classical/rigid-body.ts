@@ -118,6 +118,20 @@ function advanceOrientation(q: Quat, omega: Vec3, dt: number): Quat {
     return [rx / norm, ry / norm, rz / norm, rw / norm];
 }
 
+/** Angular velocity increment from a world torque or impulse, using the current body frame. */
+export function inverseInertiaWorld(params: Rigid, q: Quat, torque: Vec3): Vec3 {
+    return rotate(q, multiply(params.inverseInertia, local(q, torque)));
+}
+
+/** Free angular update shared by the contact predictor and the semi-implicit integrator. */
+export function predictSpin(params: Rigid, body: IBodyView, torque: Vec3, dt: number): Vec3 {
+    const q = body.pose.orientation;
+    const omega = local(q, body.angularVelocity);
+    const net = sub(local(q, torque), cross(omega, multiply(params.inertia, omega)));
+    const alpha = rotate(q, multiply(params.inverseInertia, net));
+    return add(body.angularVelocity, scale(alpha, dt));
+}
+
 /** Semi-implicit world-space step. The force excludes gravity. The torque is about the current COM. */
 export function integrateBody(
     params: Rigid, body: IBodyView, force: Vec3, torque: Vec3, gravity: Vec3, dt: number,
@@ -129,11 +143,7 @@ export function integrateBody(
     let orientation = q;
     if (angularVelocity[0] !== 0 || angularVelocity[1] !== 0 || angularVelocity[2] !== 0 ||
         torque[0] !== 0 || torque[1] !== 0 || torque[2] !== 0) {
-        // Evaluate Iw⁻¹(τ - ω × Iwω) in body coordinates, then rotate the acceleration back.
-        const omega = local(q, angularVelocity);
-        const net = sub(local(q, torque), cross(omega, multiply(params.inertia, omega)));
-        const alpha = rotate(q, multiply(params.inverseInertia, net));
-        angularVelocity = add(angularVelocity, scale(alpha, dt));
+        angularVelocity = predictSpin(params, body, torque, dt);
         orientation = advanceOrientation(q, angularVelocity, dt);
     }
     if (!position.every(Number.isFinite) || !velocity.every(Number.isFinite) ||

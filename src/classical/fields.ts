@@ -7,7 +7,7 @@ import { Quantity, quantityUnits } from "@spacexr/quantia";
 import { ModelError, type IPhysicsModel } from "../model/contracts.js";
 import { produces } from "../model/fields.js";
 import { checkUnit, fieldRule, registeredQuantity } from "../model/units.js";
-import type { IFieldValue, ISampling, ISpeciesAmount } from "../model/values.js";
+import type { IConstitutiveParameters, IFieldValue, ISampling, ISpeciesAmount } from "../model/values.js";
 import type { IFieldView, NumericValue } from "./contracts.js";
 
 type Binding = IFieldView["bindings"][number];
@@ -78,6 +78,11 @@ export function fieldRole(name: string): string {
     return fieldRule(name)?.name ?? name;
 }
 
+/** Match inventory components and molar masses by the same locale-independent species order. */
+export function sortedSpecies(amounts: readonly ISpeciesAmount[]): readonly ISpeciesAmount[] {
+    return [...amounts].sort((a, b) => a.speciesId < b.speciesId ? -1 : a.speciesId > b.speciesId ? 1 : 0);
+}
+
 function explicitField(model: IPhysicsModel, id: string, bindings: readonly Binding[]): BoundField {
     const quantityKind = model.getProperty<string>(id, "physics.Field.quantityKind")!;
     const unit = model.getProperty<string>(id, "physics.Field.unit")!;
@@ -137,8 +142,12 @@ export function bindFields(model: IPhysicsModel, members: ReadonlySet<string>): 
         const att = "physics.FluidMedium.initialMoles";
         const species = model.getProperty<readonly ISpeciesAmount[]>(ownerId, att);
         if (species && model.getProperty(ownerId, "physics.FluidMedium.phase") === "gas") {
-            const sorted = [...species].sort((a, b) => a.speciesId < b.speciesId ? -1 : a.speciesId > b.speciesId ? 1 : 0);
-            uniform("molarInventory", sorted.map(item => item.moles), att);
+            uniform("molarInventory", sortedSpecies(species).map(item => item.moles), att);
+            if (produces(model, ownerId, "pressure", members)) {
+                // The gas law replaces both placeholders before the first snapshot is published.
+                uniform("pressure", 0);
+                uniform("density", 0);
+            }
         }
     }
 
@@ -147,7 +156,7 @@ export function bindFields(model: IPhysicsModel, members: ReadonlySet<string>): 
     for (const field of fields) {
         checkSamples(field, field.value);
         for (const { ownerId, role } of field.bindings) {
-            if (!produces(model, ownerId, role.toLowerCase())) continue;
+            if (!produces(model, ownerId, role.toLowerCase(), members)) continue;
             if (writers.has(field.key)) throw new ModelError("MULTIPLE_PRODUCERS", ownerId, "Shared field " + field.key);
             writers.set(field.key, ownerId);
         }
@@ -156,9 +165,43 @@ export function bindFields(model: IPhysicsModel, members: ReadonlySet<string>): 
     return fields.map(field => ({ ...field, producerId: writers.get(field.key) }));
 }
 
+export type Compaction = Extract<IConstitutiveParameters, { kind: "snowCompaction" }>;
+
+/** A local law owns its canonical buffer even without collision pairs. Check its initial cap once. */
+export function bindCompaction(
+    design: IPhysicsModel, members: ReadonlySet<string>, fields: ReadonlyMap<string, BoundField>,
+): ReadonlyMap<string, Compaction> {
+    const laws = new Map<string, Compaction>();
+    for (const { key, id, producerId, bindings, value } of fields.values()) {
+        if (!producerId || !bindings.some(b => b.ownerId === producerId && b.role === "settlement")) continue;
+        for (const link of design.incoming(producerId, "physics.lawForMedium")) {
+            const law = link.oini!.id;
+            if (!members.has(law) || !design.getProperty(law, "physics.PhysicalLaw.enabled")) continue;
+            const params = design.getProperty<IConstitutiveParameters>(law, "physics.ConstitutiveLaw.parameters")!;
+            if (params.kind !== "snowCompaction") continue;
+            const limit = params.maxSettlement;
+            if (typeof value === "number" ? value > limit : value.some(sample => sample > limit)) {
+                throw new ModelError("INVALID_SETTLEMENT", id, "Initial settlement exceeds the constitutive limit");
+            }
+            laws.set(key, params);
+        }
+    }
+    return laws;
+}
+
+// A transient settlement role can impose a new constraint on an otherwise unrestricted length.
+// Permanent settlement fields are already checked at bind and on each write.
+const verifiedDepths = new WeakSet<readonly number[]>();
+
+function checkContactDepth(field: BoundField, value: NumericValue): void {
+    if (typeof value !== "number" && verifiedDepths.has(value)) return;
+    checkSamples(field, value);
+    if (typeof value !== "number" && Object.isFrozen(value)) verifiedDepths.add(value);
+}
+
 /** Rebind only the candidate's temporary roles, always starting from the immutable design indexes. */
 export function bindContactFields(
-    base: FieldBindings, graph: IPhysicsModel, values: ReadonlyMap<string, NumericValue>,
+    base: FieldBindings, graph: IPhysicsModel, values: Pick<ReadonlyMap<string, NumericValue>, "get">,
 ): FieldBindings {
     const links = graph.instances("physics.contactField");
     if (!links.length) return base;
@@ -198,8 +241,9 @@ export function bindContactFields(
             ...field, producerId: writer ?? field.producerId,
             bindings: bindings ? [...field.bindings, ...bindings] : field.bindings,
         };
-        // A length field may acquire its first nonnegative constraint through a contact.
-        if (bindings?.some(b => b.role === "settlement")) checkSamples(bound, values.get(field.key)!);
+        if (bindings?.some(b => b.role === "settlement") && !field.bindings.some(b => b.role === "settlement")) {
+            checkContactDepth(bound, values.get(field.key)!);
+        }
         fields.set(field.id, bound);
     }
     const roles = new Map(base.roles);

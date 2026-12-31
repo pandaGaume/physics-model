@@ -27,13 +27,13 @@ test("the support starts above the snow and first impact converges to the ballis
         expect(free.snapshot.contacts).toHaveLength(0);
         expect(free.snapshot.bodies[0].velocity[2]).toBeCloseTo(-0.5 - 9.81 * 0.09, 10);
         let state = free.snapshot;
-        while (!state.contacts.some(contact => contact.active) && state.clockSeconds < 0.11) {
+        while (!state.contacts.length && state.clockSeconds < 0.11) {
             const result = sim.step(maxStep);
             if (!result.report.ok) throw new Error(JSON.stringify(result.report.diagnostics));
             state = result.snapshot;
         }
         expect(state.contacts[0]).toMatchObject({
-            bodyId: "Corps01", supportId: "Appui01", interfaceId: "Surface01", active: true, area: 0.01,
+            bodyId: "Corps01", supportId: "Appui01", interfaceId: "Surface01", area: 0.01,
         });
         expect(state.contacts[0].normalForce).toBeGreaterThan(0);
         sim.dispose();
@@ -46,7 +46,14 @@ test("the support starts above the snow and first impact converges to the ballis
 
 test("damped impact dissipates energy and converges to the static normal force and pressure", () => {
     const compiled = compileModel(createPhysicsSchema(), snowLandingDocument());
-    const sim = createSimulation(compiled, "Systeme01");
+    const episodes: (string | undefined)[] = [];
+    const sim = createSimulation(compiled, "Systeme01", {
+        laws: [{ id: "observe", evaluate(view) {
+            const id = view.contacts[0]?.id;
+            if (id !== episodes.at(-1)) episodes.push(id);
+            return {};
+        } }],
+    });
     const fine = createSimulation(compiled, "Systeme01", { maxStep: 0.0005 });
     const impact = sim.step(0.16), refined = fine.step(0.16);
     expect(impact.report.ok && refined.report.ok).toBe(true);
@@ -57,8 +64,10 @@ test("damped impact dissipates energy and converges to the static normal force a
     expect(resting.report.ok).toBe(true);
     const { contacts, bodies, interfaces } = resting.snapshot;
     expect(contacts).toHaveLength(1);
-    expect(contacts[0].active).toBe(true);
-    expect(contacts[0].id).toBe(impact.snapshot.contacts[0].id);
+    expect(contacts[0]).not.toHaveProperty("active");
+    expect(episodes).toEqual([impact.snapshot.contacts[0].id, undefined, contacts[0].id]);
+    expect(contacts[0].id).not.toBe(impact.snapshot.contacts[0].id);
+    expect(contacts[0].patchId).toBe(impact.snapshot.contacts[0].patchId);
     expect(contacts[0].normalForce).toBeCloseTo(19.62, 3);
     expect(contacts[0].pressure).toBeCloseTo(1962, 1);
     expect(contacts[0].gap).toBeCloseTo(-0.00981, 6);
@@ -162,9 +171,8 @@ test("lift-off releases the patch and preserves the medium's settlement below sa
     const lift = sim.step(0.1, [{ bodyId: "Corps01", force: [0, 0, 60] }]);
     expect(lift.report.ok).toBe(true);
     expect(lift.snapshot.bodies[0].velocity[2]).toBeGreaterThan(0);
-    expect(lift.snapshot.contacts[0]).toMatchObject({
-        id: before.contacts[0].id, active: false, normalForce: 0, pressure: 0, tangentialForce: [0, 0, 0],
-    });
+    expect(lift.snapshot.contacts).toEqual([]);
+    expect(before.contacts).toHaveLength(1);
     expect(lift.snapshot.interfaces[0]).toMatchObject({ coveredArea: 0, exposedArea: 4 });
     // While the pad unloads it can still compress the snow, but after separation no further growth is possible.
     const depth = settlement(lift.snapshot);
@@ -172,6 +180,7 @@ test("lift-off releases the patch and preserves the medium's settlement below sa
     expect(depth).toBeLessThan(0.02);
     const coasting = sim.step(0.02);
     expect(coasting.report.ok).toBe(true);
+    expect(coasting.snapshot.contacts).toEqual([]);
     expect(settlement(coasting.snapshot)).toBe(depth);
     expect(sim.reset()).toEqual(initial);
     expect(settlement(lift.snapshot)).toBe(depth);
@@ -188,7 +197,7 @@ test("a central sphere and a point at the same lowest height land identically", 
     const reference = point.step(0.12), actual = sphere.step(0.12);
     expect(reference.report.ok && actual.report.ok).toBe(true);
     const contact = actual.snapshot.contacts[0];
-    expect(contact.active).toBe(true);
+    expect(actual.snapshot.contacts).toHaveLength(1);
     expect(contact.normalForce).toBeCloseTo(reference.snapshot.contacts[0].normalForce, 9);
     expect(contact.contactPoint[2]).toBeCloseTo(0, 12);
     expect(contact.gap).toBeCloseTo(reference.snapshot.contacts[0].gap, 12);

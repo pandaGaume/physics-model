@@ -1,6 +1,6 @@
 /**
  * Checks constitutive parameters, transfer endpoints and contact templates in the design.
- * When transient links change, it checks active contacts, their local transfers and area budgets.
+ * Each contact OLINK in the session contributes its own local transfers and covered area.
  */
 
 import { ModelError, type IPhysicsModel } from "./contracts.js";
@@ -159,7 +159,7 @@ function checkTransfer(model: IPhysicsModel, id: string): void {
     if (surface && penalty) checkPenaltySurface(model, id, surface);
 }
 
-function checkContact(model: IPhysicsModel, id: string, active: boolean): void {
+function checkContact(model: IPhysicsModel, id: string): void {
     const { ini: body, fin: surface } = model.ends(id);
     const supportId = model.getProperty(id, "physics.contact.supportId");
     const supports = model.getProperty<readonly ISupport[]>(body, "physics.RigidBody.supports");
@@ -197,8 +197,8 @@ function checkContact(model: IPhysicsModel, id: string, active: boolean): void {
             checkExchange(model, law, pad, target);
         }
     }
-    if (active && penalties !== 1) {
-        throw new ModelError("INVALID_REACTION", id, "An active contact needs exactly one enabled contactPenalty binding");
+    if (penalties !== 1) {
+        throw new ModelError("INVALID_REACTION", id, "A contact needs exactly one enabled contactPenalty binding");
     }
 }
 
@@ -208,7 +208,7 @@ export function checkInteractions(model: IPhysicsModel): void {
     for (const transfer of model.instances("physics.Transfer")) checkTransfer(model, transfer.id);
 }
 
-/** Check the active patches and their local transfers against the compiled design. */
+/** Check the current patches and their local transfers against the compiled design. */
 export function checkSessionInteractions(model: IPhysicsModel): void {
     const identities = new Set<string>(), patches = new Set<string>(), points = new Set<string>();
     const covered = new Map<string, number>();
@@ -219,20 +219,17 @@ export function checkSessionInteractions(model: IPhysicsModel): void {
         const identity = JSON.stringify([body, support, surface, patch]);
         if (identities.has(identity)) throw new ModelError("DUPLICATE_CONTACT", id, "Repeated contact identity");
         identities.add(identity);
-        const active = model.getProperty(id, "physics.contact.active") === true;
-        if (active) {
-            const cell = JSON.stringify([surface, patch]);
-            const point = model.getProperty<Vec3>(id, "physics.contact.contactPoint");
-            const location = JSON.stringify([surface, point]);
-            if (patches.has(cell) || (point && points.has(location))) {
-                throw new ModelError("OVERLAPPING_CONTACTS", id, "Two active contacts occupy the same patch or point");
-            }
-            patches.add(cell);
-            if (point) points.add(location);
-            const area = model.getProperty<number>(id, "physics.contact.area");
-            if (area !== undefined) covered.set(surface, (covered.get(surface) ?? 0) + area);
+        const zone = JSON.stringify([surface, patch]);
+        const point = model.getProperty<Vec3>(id, "physics.contact.contactPoint");
+        const location = point && JSON.stringify([surface, point]);
+        if (patches.has(zone) || (location && points.has(location))) {
+            throw new ModelError("OVERLAPPING_CONTACTS", id, "Two contacts occupy the same patch or point");
         }
-        checkContact(model, id, active);
+        patches.add(zone);
+        if (location) points.add(location);
+        const area = model.getProperty<number>(id, "physics.contact.area");
+        if (area !== undefined) covered.set(surface, (covered.get(surface) ?? 0) + area);
+        checkContact(model, id);
     }
     // Each patch contributes once, regardless of how many transfers use it.
     for (const [surface, total] of covered) {
@@ -240,7 +237,7 @@ export function checkSessionInteractions(model: IPhysicsModel): void {
         const area = model.getProperty<number>(surface, "physics.PhysicalDomain.measure") ??
             (geometry.kind === "plane" ? geometry.area : undefined);
         if (area !== undefined && total - area > 1e-12 * area) {
-            throw new ModelError("CONTACT_AREA_EXCEEDED", surface, `Active contacts cover ${total} m² of ${area} m²`);
+            throw new ModelError("CONTACT_AREA_EXCEEDED", surface, `Contacts cover ${total} m² of ${area} m²`);
         }
     }
 }

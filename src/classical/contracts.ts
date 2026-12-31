@@ -4,6 +4,7 @@
  */
 
 import type { IModelClasses, IModelLink, IPhysicsModel, IPose3, Vec3 } from "../model/index.js";
+import type { IGasView } from "./gas.js";
 
 /** A scalar or a row-major field with components on the last axes. All session values are in SI. */
 export type NumericValue = number | readonly number[];
@@ -41,14 +42,15 @@ export interface IFieldView {
     readonly bindings: readonly { readonly ownerId: string; readonly role: string }[];
 }
 
-/** Resolved contact LINK at the current revision, in world coordinates and SI units. */
+/** One existing contact OLINK in world coordinates and SI units. Separation removes it. */
 export interface IContactView {
+    /** Unique for this uninterrupted contact until the session is reset. */
     readonly id: string;
     readonly bodyId: string;
     readonly interfaceId: string;
     readonly supportId: string;
+    /** Stable identity of the patch, independent of the current point or sampling cell. */
     readonly patchId: string;
-    readonly active: boolean;
     readonly gap: number;
     readonly contactPoint: Vec3;
     readonly normal: Vec3;
@@ -66,6 +68,19 @@ export interface IInterfaceView {
     readonly exposedArea: number;
 }
 
+/** Instantaneous SI flux at the published state. Positive flow runs from source to destination. */
+export type ITransferView = {
+    /** Design Transfer ID. A template can have one entry per contact. */
+    readonly id: string;
+    readonly sourceId: string;
+    readonly destinationId: string;
+    readonly contactId?: string;
+} & (
+    | { readonly kind: "thermalConductance"; readonly area: number; readonly heatFlow: number }
+    | { readonly kind: "ohmic"; readonly current: number; readonly power: number }
+    | { readonly kind: "molarDiffusion"; readonly area: number; readonly speciesId: string; readonly molarFlow: number }
+);
+
 /** Immutable published state. Session revision and elapsed seconds both start at zero. */
 export interface ISimulationSnapshot {
     readonly modelId: string;
@@ -75,6 +90,10 @@ export interface ISimulationSnapshot {
     readonly fields: readonly IFieldView[];
     readonly contacts: readonly IContactView[];
     readonly interfaces: readonly IInterfaceView[];
+    /** Transfer rates at this revision, in W, A and mol/s. Contact entries exist only during contact. */
+    readonly transfers: readonly ITransferView[];
+    /** Isothermal gas states derived from the canonical inventories. */
+    readonly gases: readonly IGasView[];
 }
 
 /** Read-only inputs shared by all evaluators within one substep. */
@@ -91,7 +110,11 @@ export interface IReadonlyPhysicalSnapshot extends ISimulationSnapshot,
 /** Pure evaluator output. Rates are SI increments per second, summed by canonical field before integration. */
 export interface IContribution {
     readonly fieldRates?: readonly { readonly fieldId: string; readonly rate: NumericValue }[];
-    /** Replace the host links. Omission retains them, [] clears them. An active prescribed contact overrides its support/plane pair. */
+    /**
+     * Replace the host links. Omission retains them, [] clears them.
+     * A prescribed contact overrides its support/plane pair. Give every new contact
+     * and its addressable medium, field and transfer relations fresh IDs.
+     */
     readonly sessionLinks?: readonly IModelLink[];
 }
 
@@ -111,7 +134,7 @@ export interface ISimulationOptions {
     readonly maxStep: number;
     /** Lower bound, default 1e-7 s. */
     readonly minStep: number;
-    /** Maximum number of substeps per transaction, default 10,000. */
+    /** Maximum charged attempts per request, including retries with contributions. Default 10,000. */
     readonly maxSubsteps: number;
     /** Evaluate in stable ID order by default. False keeps registration order. */
     readonly deterministic: boolean;
@@ -128,18 +151,32 @@ export interface IStepDiagnostic {
 
 /** Physical budgets in joules and moles. Unmodelled exchanges contribute zero. */
 export interface IStepBalance {
+    /** Signed work from loads, electrical sources and takeover or restoration of solver springs. */
     readonly externalWork: number;
+    /** Work of imposed voltages, included in externalWork. */
+    readonly electricalWork: number;
+    /** Net heat supplied to capacities by host temperature rates. */
+    readonly externalHeat: number;
+    /** Net energy stored by finite heat capacities. */
+    readonly thermalEnergyChange: number;
     readonly energyResidual: number;
+    /** Total mechanical loss including the share transferred to thermal recipients. */
     readonly dissipatedEnergy: number;
+    /** Sliding work received by capacities or thermostats, included in dissipatedEnergy. */
+    readonly frictionHeat: number;
+    /** Mechanical loss without a thermal recipient, including damping and compaction. */
+    readonly nonThermalDissipation: number;
+    /** Positive when a thermostat receives energy from the simulated system. */
     readonly heatToThermostats: number;
     readonly maxSpeciesResidual: number;
 }
 
-/** A rejected request commits no time, state or balance. Substeps counts attempted evaluations. */
+/** A rejected request commits no time, state or balance. */
 export interface IStepReport {
     readonly ok: boolean;
     readonly revision: number;
     readonly acceptedDuration: number;
+    /** Attempt count excluding discarded stability probes with no field rates or session link replacement. */
     readonly substeps: number;
     readonly diagnostics: readonly IStepDiagnostic[];
     readonly balance: IStepBalance;

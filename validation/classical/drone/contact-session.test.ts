@@ -37,16 +37,15 @@ test("a host LINK targets a generated contact with a qualified native pressure A
     sim.dispose();
 });
 
-test.each([true, false])("a prescribed patch only replaces the solver force while active (%s)", active => {
-    const rows = sampleContact().filter(row => active || row.definition !== "physics.transferOnContact");
-    if (!active) Object.assign(rows.find(r => r.id === "Contact01")!.values!, { active, gap: 0, normalForce: 0, pressure: 0 });
+test.each([true, false])("the host replaces the solver only when it supplies a contact OLINK (%s)", prescribed => {
+    const rows = prescribed ? sampleContact() : [];
     const sim = createSimulation(compileModel(createPhysicsSchema(), atRest()), "Systeme01", {
         laws: [{ id: "prescribed", evaluate: () => ({ sessionLinks: rows }) }],
     });
     const { report, snapshot } = sim.step(0.02);
     expect(report.ok).toBe(true);
-    expect(snapshot.contacts.filter(c => c.active)).toHaveLength(1);
-    expect(snapshot.contacts.find(c => c.active)!.id === "Contact01").toBe(active);
+    expect(snapshot.contacts).toHaveLength(1);
+    expect(snapshot.contacts[0].id === "Contact01").toBe(prescribed);
     expect(snapshot.bodies[0].velocity[2]).toBeCloseTo(0, 12);
     expect(snapshot.interfaces[0].coveredArea).toBe(0.01);
     sim.dispose();

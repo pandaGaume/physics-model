@@ -125,9 +125,16 @@ export interface IRelationView extends IInstanceView {
     readonly ofin: IInstanceView | null;
 }
 
-/** Constructors exported by a generated module, indexed by schema definition ID. */
+/**
+ * Constructors exported by a generated module, indexed by schema definition ID.
+ * The registry and the compiler must share the same graph-core base constructors.
+ */
 export interface IModelClasses {
-    /** Generated tables carry the schema contract. Hand-written, partial tables may omit it. */
+    /**
+     * A generated table covers every concrete CLASS and LINK. Each generated
+     * constructor carries the same signature and its declaration ID. Omit the
+     * table signature for a hand-written partial registry.
+     */
     readonly schemaSignature?: string;
     /** CLASS constructors receive the definition before adjacency is bound. */
     readonly nodes: Readonly<Record<string, abstract new (...args: never[]) => GraphNode>>;
@@ -181,6 +188,30 @@ export interface IPhysicsModel {
     withSessionLinks(links: readonly IModelLink[]): IPhysicsModel;
 }
 
+/**
+ * Operations supplied by a compiled graph to the classical session. An adapter
+ * may expose these directly or return a session-capable graph from clone().
+ * Row arguments here have already been detached at the evaluator boundary.
+ */
+export interface ISessionGraph extends IPhysicsModel {
+    /** Construct the session once, including implicit fields and their domain and owner relations. */
+    withImplicitFields(nodes: readonly IModelNode[], links: readonly IModelLink[], classes?: IModelClasses): ISessionGraph;
+    /** Extend the local scope with properties owned by a member. */
+    includeOwned(id: string, members: Set<string>): void;
+    /** Select instances whose adjacency cannot be affected by this session. */
+    independentOf(members: ReadonlySet<string>): (id: string) => boolean;
+    /** Resolve the native key of an ATT from its declaring type and name. */
+    sessionKey(definition: string, name: string): string;
+    /** Resolve a key only if the proposed relation inherits the specified ATT. */
+    sessionLinkKey(definition: string, owner: string, name: string): string | undefined;
+    /** Bind detached temporary relations and check their local constraints. */
+    attach(rows: readonly IModelLink[]): ISessionGraph;
+    /** Check proposals whose targets are being retired in the same step. */
+    checkRetired(rows: readonly IModelLink[], endpoints: readonly IModelLink[]): void;
+    /** Navigate a bound topology using native values for this revision. */
+    projectValues(read: (id: string, attId: string) => unknown): Pick<IPhysicsModel, "resolve" | "incoming" | "outgoing">;
+}
+
 /** A design rule runs once during compilation, after reference resolution. */
 export type ModelRule = (model: IPhysicsModel) => void;
 
@@ -198,6 +229,12 @@ export class ModelError extends Error {
         this.code = code;
         this.subjectId = subjectId;
     }
+}
+
+/** @internal Model errors may originate in a separately loaded copy of the compiler. */
+export function isModelError(error: unknown): error is ModelError {
+    return error instanceof ModelError || (error instanceof Error && error.name === "ModelError" &&
+        "code" in error && typeof error.code === "string" && "subjectId" in error && typeof error.subjectId === "string");
 }
 
 /** Freeze detached metadata and structured field values, including their nested data. */

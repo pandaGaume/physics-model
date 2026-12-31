@@ -7,6 +7,7 @@ import { createPhysicsSchema, loadModel, type IPhysicsModel } from "@cyanmyceliu
 import { sampleContact, snowLandingDocument } from "./snow-landing.js";
 
 function checkDesign(model: IPhysicsModel): void {
+    expect(model.definition("physics.contact")).toBeDefined();
     expect(model.outgoing("Systeme01", "physics.includes").map(link => link.ofin?.id)).toContain("Corps01");
     expect(model.outgoing("Corps01", "physics.represents")[0]?.ofin).toBe(model.resolve("Drone01"));
     expect(model.getProperty("Corps01", "physics.RigidBody.mass")).toBe(2);
@@ -65,6 +66,7 @@ test("the reaction and conduction share one transient contact, including in an i
     const design = loadModel(createPhysicsSchema(), snowLandingDocument());
     const before = design.toDocument();
     const active = design.withSessionLinks(sampleContact());
+    expect(active.definition("physics.contact")).toBe(design.definition("physics.contact"));
     checkContact(active);
     const copy = active.clone();
     checkContact(copy);
@@ -152,7 +154,7 @@ test("a direct reaction may be wired at runtime without an interface template", 
     expect(() => design.withSessionLinks(missing)).toThrow(expect.objectContaining({ code: "INVALID_REACTION" }));
 });
 
-test("an active contact requires a unique enabled mechanical reaction", () => {
+test("a contact requires a unique enabled mechanical reaction", () => {
     const doc = snowLandingDocument();
     const reaction = doc.nodes.find(node => node.id === "Reaction01")!;
     doc.nodes.push({ ...reaction, id: "Alternative" });
@@ -166,7 +168,7 @@ test("an active contact requires a unique enabled mechanical reaction", () => {
     expect(() => loadModel(createPhysicsSchema(), doc).withSessionLinks(links)).toThrow(expect.objectContaining({ code: "INVALID_REACTION" }));
 });
 
-test("renaming a contact or its patch cannot duplicate an active exchange area", () => {
+test("renaming a contact or its patch cannot duplicate an exchange area", () => {
     const design = loadModel(createPhysicsSchema(), snowLandingDocument()).withSessionLinks(sampleContact());
     const second = sampleContact().map(link => ({
         ...link, id: link.id + "bis",

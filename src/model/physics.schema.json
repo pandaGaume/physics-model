@@ -249,8 +249,7 @@
             "atts": [
                 { "name": "supportId", "kind": "string", "required": true, "validate": "nonblank" },
                 { "name": "patchId", "kind": "string", "required": true, "validate": "nonblank" },
-                { "name": "active", "kind": "boolean", "derived": true },
-                { "name": "gap", "kind": "number", "unit": "m", "derived": true },
+                { "name": "gap", "kind": "number", "unit": "m", "derived": true, "validate": "nonpositive" },
                 { "name": "area", "kind": "number", "unit": "m²", "derived": true, "validate": "positive" },
                 { "name": "pressure", "kind": "number", "unit": "Pa", "derived": true, "validate": "nonnegative" },
                 { "name": "normalForce", "kind": "number", "unit": "N", "derived": true, "validate": "nonnegative" },

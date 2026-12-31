@@ -66,7 +66,11 @@ test("a failed second substep preserves the published drone, the other session a
     expect(committed.report).toMatchObject({ ok: true, revision: 1, acceptedDuration: 0.01, substeps: 1 });
     const published = committed.snapshot;
     expect(published.contacts[0]).toMatchObject({ id: "Contact01", pressure: 1962 });
-    expect(published.fields.find(field => field.id === snow)?.value).toBeCloseTo(263.16, 10);
+    // Both the host source and conduction act on the same initial temperature.
+    const firstSnow = 263.15 + 0.01 * (1 + 15 / 1000);
+    const firstPad = 293.15 - 0.01 * 15 / 100;
+    const secondSnow = firstSnow + 0.01 * (1 + 0.5 * (firstPad - firstSnow) / 1000);
+    expect(published.fields.find(field => field.id === snow)?.value).toBeCloseTo(firstSnow, 10);
     const independent = second.step(0.004);
     expect(independent.report.ok).toBe(true);
     expect(independent.snapshot.contacts).toEqual([]);
@@ -76,14 +80,14 @@ test("a failed second substep preserves the published drone, the other session a
     expect(failed.report).toMatchObject({ ok: false, acceptedDuration: 0, revision: 1 });
     expect(failed.report.diagnostics.length).toBeGreaterThan(0);
     expect(readings.map(reading => reading.pressure)).toEqual([undefined, 1962, 2000]);
-    expect(readings[2]!.sampled).toBeCloseTo(263.17, 10);
+    expect(readings[2]!.sampled).toBeCloseTo(secondSnow, 10);
     expect(readings[2]!.property).toBe(readings[2]!.sampled);
     expect(failed.snapshot).toBe(published);
     expect(first.read()).toBe(published);
     expect(first.read().clockSeconds).toBe(0.01);
     expect(first.read().contacts[0]).toBe(published.contacts[0]);
     expect(published.contacts[0]!.pressure).toBe(1962);
-    expect(published.fields.find(field => field.id === snow)?.value).toBeCloseTo(263.16, 10);
+    expect(published.fields.find(field => field.id === snow)?.value).toBeCloseTo(firstSnow, 10);
     expect(first.reset()).toEqual(initial);
     first.dispose();
     expect(second.read()).toBe(independent.snapshot);

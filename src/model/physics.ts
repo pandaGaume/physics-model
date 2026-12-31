@@ -43,6 +43,7 @@ const validators = new Map<string, (v: unknown) => boolean>([
     ["nonblank", v => typeof v === "string" && v.trim().length > 0],
     ["positive", v => typeof v === "number" && v > 0],
     ["nonnegative", v => typeof v === "number" && v >= 0],
+    ["nonpositive", v => typeof v === "number" && v <= 0],
     ["porosity", v => typeof v === "number" && v >= 0 && v < 1],
     ["vector3", vector3],
     ["vector9", vector(9)],

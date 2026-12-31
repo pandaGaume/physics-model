@@ -1,0 +1,1844 @@
+{
+  "version": 4,
+  "layout": {
+    "nodes": [
+      {
+        "id": "step",
+        "typeId": "Physics.Model:step-source",
+        "x": 20,
+        "y": 5,
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "stepDuration",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "load",
+        "typeId": "Physics.Model:load-source",
+        "x": 20,
+        "y": 150,
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "loads",
+            "type": "physics.loads",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "run",
+        "typeId": "Physics.Model:simulation",
+        "x": 340,
+        "y": 50,
+        "inputs": [
+          {
+            "name": "stepDuration",
+            "type": "float",
+            "direction": "input"
+          },
+          {
+            "name": "loads",
+            "type": "physics.loads",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "snapshot",
+            "type": "physics.snapshot",
+            "direction": "output"
+          },
+          {
+            "name": "report",
+            "type": "physics.report",
+            "direction": "output"
+          },
+          {
+            "name": "revision",
+            "type": "float",
+            "direction": "output"
+          },
+          {
+            "name": "clockSeconds",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "body",
+        "typeId": "Physics.Model:body-probe",
+        "x": 730,
+        "y": 0,
+        "inputs": [
+          {
+            "name": "snapshot",
+            "type": "physics.snapshot",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "position",
+            "type": "vec3",
+            "direction": "output"
+          },
+          {
+            "name": "velocity",
+            "type": "vec3",
+            "direction": "output"
+          },
+          {
+            "name": "height",
+            "type": "float",
+            "direction": "output"
+          },
+          {
+            "name": "verticalVelocity",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "contacts",
+        "typeId": "Physics.Model:contact-probe",
+        "x": 730,
+        "y": 182,
+        "inputs": [
+          {
+            "name": "snapshot",
+            "type": "physics.snapshot",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "contacts",
+            "type": "physics.contacts",
+            "direction": "output"
+          },
+          {
+            "name": "count",
+            "type": "float",
+            "direction": "output"
+          },
+          {
+            "name": "normalForce",
+            "type": "float",
+            "direction": "output"
+          },
+          {
+            "name": "pressure",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "temperature",
+        "typeId": "Physics.Model:field-sample",
+        "x": 730,
+        "y": 360,
+        "inputs": [
+          {
+            "name": "snapshot",
+            "type": "physics.snapshot",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "value",
+            "type": "float",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Systeme01",
+        "typeId": "Physics.Model:PhysicalSystem",
+        "x": 15,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "output"
+          },
+          {
+            "name": "gravityField",
+            "type": "physics.gravityField",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Drone01",
+        "typeId": "Physics.Model:PhysicalEntity",
+        "x": 725,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "represents",
+            "type": "physics.represents",
+            "direction": "input"
+          }
+        ],
+        "outputs": []
+      },
+      {
+        "id": "Monde",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "x": 1080,
+        "y": 1745,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "input"
+          },
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "input"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "output"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "ENU",
+        "typeId": "Physics.Model:ReferenceFrame",
+        "x": 1435,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "input"
+          },
+          {
+            "name": "frameParent",
+            "type": "physics.frameParent",
+            "direction": "input"
+          },
+          {
+            "name": "fieldFrame",
+            "type": "physics.fieldFrame",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "frameParent",
+            "type": "physics.frameParent",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Gravite",
+        "typeId": "Physics.Model:Field",
+        "x": 725,
+        "y": 1745,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "representationField",
+            "type": "physics.representationField",
+            "direction": "input"
+          },
+          {
+            "name": "interfaceField",
+            "type": "physics.interfaceField",
+            "direction": "input"
+          },
+          {
+            "name": "gravityField",
+            "type": "physics.gravityField",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "output"
+          },
+          {
+            "name": "fieldFrame",
+            "type": "physics.fieldFrame",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Corps01",
+        "typeId": "Physics.Model:RigidBody",
+        "x": 370,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "stateOf",
+            "type": "physics.stateOf",
+            "direction": "input"
+          },
+          {
+            "name": "bodyPart",
+            "type": "physics.bodyPart",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "represents",
+            "type": "physics.represents",
+            "direction": "output"
+          },
+          {
+            "name": "representationField",
+            "type": "physics.representationField",
+            "direction": "output"
+          },
+          {
+            "name": "bodyPart",
+            "type": "physics.bodyPart",
+            "direction": "output"
+          },
+          {
+            "name": "bodyMedium",
+            "type": "physics.bodyMedium",
+            "direction": "output"
+          },
+          {
+            "name": "bodyBoundary",
+            "type": "physics.bodyBoundary",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Air01",
+        "typeId": "Physics.Model:FluidMedium",
+        "x": 370,
+        "y": 2130,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "stateOf",
+            "type": "physics.stateOf",
+            "direction": "input"
+          },
+          {
+            "name": "interfaceParticipant",
+            "type": "physics.interfaceParticipant",
+            "direction": "input"
+          },
+          {
+            "name": "bodyMedium",
+            "type": "physics.bodyMedium",
+            "direction": "input"
+          },
+          {
+            "name": "lawForMedium",
+            "type": "physics.lawForMedium",
+            "direction": "input"
+          },
+          {
+            "name": "transferSource",
+            "type": "physics.transferSource",
+            "direction": "input"
+          },
+          {
+            "name": "transferDestination",
+            "type": "physics.transferDestination",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "represents",
+            "type": "physics.represents",
+            "direction": "output"
+          },
+          {
+            "name": "representationField",
+            "type": "physics.representationField",
+            "direction": "output"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Neige01",
+        "typeId": "Physics.Model:GranularMedium",
+        "x": 370,
+        "y": 1745,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "stateOf",
+            "type": "physics.stateOf",
+            "direction": "input"
+          },
+          {
+            "name": "interfaceParticipant",
+            "type": "physics.interfaceParticipant",
+            "direction": "input"
+          },
+          {
+            "name": "bodyMedium",
+            "type": "physics.bodyMedium",
+            "direction": "input"
+          },
+          {
+            "name": "lawForMedium",
+            "type": "physics.lawForMedium",
+            "direction": "input"
+          },
+          {
+            "name": "transferSource",
+            "type": "physics.transferSource",
+            "direction": "input"
+          },
+          {
+            "name": "transferDestination",
+            "type": "physics.transferDestination",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "represents",
+            "type": "physics.represents",
+            "direction": "output"
+          },
+          {
+            "name": "representationField",
+            "type": "physics.representationField",
+            "direction": "output"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Patin01",
+        "typeId": "Physics.Model:SolidMedium",
+        "x": 725,
+        "y": 975,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "stateOf",
+            "type": "physics.stateOf",
+            "direction": "input"
+          },
+          {
+            "name": "interfaceParticipant",
+            "type": "physics.interfaceParticipant",
+            "direction": "input"
+          },
+          {
+            "name": "bodyMedium",
+            "type": "physics.bodyMedium",
+            "direction": "input"
+          },
+          {
+            "name": "lawForMedium",
+            "type": "physics.lawForMedium",
+            "direction": "input"
+          },
+          {
+            "name": "transferSource",
+            "type": "physics.transferSource",
+            "direction": "input"
+          },
+          {
+            "name": "transferDestination",
+            "type": "physics.transferDestination",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "represents",
+            "type": "physics.represents",
+            "direction": "output"
+          },
+          {
+            "name": "representationField",
+            "type": "physics.representationField",
+            "direction": "output"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "VolumeAir",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "x": 1080,
+        "y": 1360,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "input"
+          },
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "input"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "output"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "VolumeNeige",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "x": 1080,
+        "y": 975,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "input"
+          },
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "input"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "output"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "VolumePatin",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "x": 1080,
+        "y": 590,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "input"
+          },
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "input"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "output"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Surface01",
+        "typeId": "Physics.Model:Interface",
+        "x": 725,
+        "y": 1360,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          },
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "input"
+          },
+          {
+            "name": "fieldOn",
+            "type": "physics.fieldOn",
+            "direction": "input"
+          },
+          {
+            "name": "occupies",
+            "type": "physics.occupies",
+            "direction": "input"
+          },
+          {
+            "name": "bodyBoundary",
+            "type": "physics.bodyBoundary",
+            "direction": "input"
+          },
+          {
+            "name": "transferOnInterface",
+            "type": "physics.transferOnInterface",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "domainPartOf",
+            "type": "physics.domainPartOf",
+            "direction": "output"
+          },
+          {
+            "name": "domainFrame",
+            "type": "physics.domainFrame",
+            "direction": "output"
+          },
+          {
+            "name": "interfaceField",
+            "type": "physics.interfaceField",
+            "direction": "output"
+          },
+          {
+            "name": "interfaceParticipant",
+            "type": "physics.interfaceParticipant",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Reaction01",
+        "typeId": "Physics.Model:Transfer",
+        "x": 370,
+        "y": 975,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "transferOnInterface",
+            "type": "physics.transferOnInterface",
+            "direction": "output"
+          },
+          {
+            "name": "transferSource",
+            "type": "physics.transferSource",
+            "direction": "output"
+          },
+          {
+            "name": "transferDestination",
+            "type": "physics.transferDestination",
+            "direction": "output"
+          }
+        ]
+      },
+      {
+        "id": "Conduction01",
+        "typeId": "Physics.Model:Transfer",
+        "x": 370,
+        "y": 1360,
+        "inputs": [
+          {
+            "name": "includes",
+            "type": "physics.includes",
+            "direction": "input"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "transferOnInterface",
+            "type": "physics.transferOnInterface",
+            "direction": "output"
+          },
+          {
+            "name": "transferSource",
+            "type": "physics.transferSource",
+            "direction": "output"
+          },
+          {
+            "name": "transferDestination",
+            "type": "physics.transferDestination",
+            "direction": "output"
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": "time",
+        "fromNodeId": "step",
+        "toNodeId": "run",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "force",
+        "fromNodeId": "load",
+        "toNodeId": "run",
+        "fromPortIndex": 0,
+        "toPortIndex": 1
+      },
+      {
+        "id": "read-body",
+        "fromNodeId": "run",
+        "toNodeId": "body",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "read-contacts",
+        "fromNodeId": "run",
+        "toNodeId": "contacts",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "read-temperature",
+        "fromNodeId": "run",
+        "toNodeId": "temperature",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Drone01",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Drone01",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Monde",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Monde",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-ENU",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "ENU",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Gravite",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Gravite",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Corps01",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Corps01",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Air01",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Air01",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Neige01",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Neige01",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Patin01",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Patin01",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-VolumeAir",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "VolumeAir",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-VolumeNeige",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "VolumeNeige",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-VolumePatin",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "VolumePatin",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Surface01",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Surface01",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Reaction01",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Reaction01",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "Inclut-Conduction01",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Conduction01",
+        "fromPortIndex": 0,
+        "toPortIndex": 0
+      },
+      {
+        "id": "RepereMonde",
+        "fromNodeId": "Monde",
+        "toNodeId": "ENU",
+        "fromPortIndex": 1,
+        "toPortIndex": 1
+      },
+      {
+        "id": "DomaineAir",
+        "fromNodeId": "VolumeAir",
+        "toNodeId": "Monde",
+        "fromPortIndex": 0,
+        "toPortIndex": 1
+      },
+      {
+        "id": "DomaineNeige",
+        "fromNodeId": "VolumeNeige",
+        "toNodeId": "Monde",
+        "fromPortIndex": 0,
+        "toPortIndex": 1
+      },
+      {
+        "id": "SupportGravite",
+        "fromNodeId": "Gravite",
+        "toNodeId": "Monde",
+        "fromPortIndex": 0,
+        "toPortIndex": 2
+      },
+      {
+        "id": "RepereGravite",
+        "fromNodeId": "Gravite",
+        "toNodeId": "ENU",
+        "fromPortIndex": 1,
+        "toPortIndex": 3
+      },
+      {
+        "id": "Pesanteur",
+        "fromNodeId": "Systeme01",
+        "toNodeId": "Gravite",
+        "fromPortIndex": 1,
+        "toPortIndex": 3
+      },
+      {
+        "id": "Represente",
+        "fromNodeId": "Corps01",
+        "toNodeId": "Drone01",
+        "fromPortIndex": 0,
+        "toPortIndex": 1
+      },
+      {
+        "id": "Constituant",
+        "fromNodeId": "Corps01",
+        "toNodeId": "Patin01",
+        "fromPortIndex": 3,
+        "toPortIndex": 3
+      },
+      {
+        "id": "AirOccupe",
+        "fromNodeId": "Air01",
+        "toNodeId": "VolumeAir",
+        "fromPortIndex": 2,
+        "toPortIndex": 3
+      },
+      {
+        "id": "NeigeOccupe",
+        "fromNodeId": "Neige01",
+        "toNodeId": "VolumeNeige",
+        "fromPortIndex": 2,
+        "toPortIndex": 3
+      },
+      {
+        "id": "PatinOccupe",
+        "fromNodeId": "Patin01",
+        "toNodeId": "VolumePatin",
+        "fromPortIndex": 2,
+        "toPortIndex": 3
+      },
+      {
+        "id": "Dessous",
+        "fromNodeId": "Surface01",
+        "toNodeId": "Neige01",
+        "fromPortIndex": 3,
+        "toPortIndex": 2
+      },
+      {
+        "id": "Dessus",
+        "fromNodeId": "Surface01",
+        "toNodeId": "Air01",
+        "fromPortIndex": 3,
+        "toPortIndex": 2
+      },
+      {
+        "id": "ModeleReaction",
+        "fromNodeId": "Reaction01",
+        "toNodeId": "Surface01",
+        "fromPortIndex": 0,
+        "toPortIndex": 5
+      },
+      {
+        "id": "ModeleConduction",
+        "fromNodeId": "Conduction01",
+        "toNodeId": "Surface01",
+        "fromPortIndex": 0,
+        "toPortIndex": 5
+      }
+    ]
+  },
+  "model": {
+    "nodes": [
+      {
+        "id": "step",
+        "typeId": "Physics.Model:step-source",
+        "label": "Step duration (s)",
+        "data": {
+          "stepDuration": 0.002
+        }
+      },
+      {
+        "id": "load",
+        "typeId": "Physics.Model:load-source",
+        "label": "External force (N)",
+        "data": {
+          "bodyId": "Corps01",
+          "force": [
+            0,
+            0,
+            0
+          ],
+          "torque": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "run",
+        "typeId": "Physics.Model:simulation",
+        "label": "Landing on snow",
+        "data": {
+          "systemId": "Systeme01"
+        }
+      },
+      {
+        "id": "body",
+        "typeId": "Physics.Model:body-probe",
+        "label": "Altitude and velocity",
+        "data": {
+          "bodyId": "Corps01"
+        }
+      },
+      {
+        "id": "contacts",
+        "typeId": "Physics.Model:contact-probe",
+        "label": "Skid contact",
+        "data": {
+          "bodyId": "Corps01",
+          "supportId": "Appui01"
+        }
+      },
+      {
+        "id": "temperature",
+        "typeId": "Physics.Model:field-sample",
+        "label": "Snow temperature (K)",
+        "data": {
+          "ownerId": "Neige01",
+          "role": "temperature"
+        }
+      },
+      {
+        "id": "Systeme01",
+        "typeId": "Physics.Model:PhysicalSystem",
+        "label": "Systeme01",
+        "data": {
+          "label": "Drone sur neige"
+        }
+      },
+      {
+        "id": "Drone01",
+        "typeId": "Physics.Model:PhysicalEntity",
+        "label": "Drone01",
+        "data": {}
+      },
+      {
+        "id": "Monde",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "label": "Monde",
+        "data": {
+          "dimension": 3,
+          "embeddingDimension": 3,
+          "geometry": {
+            "kind": "box",
+            "min": [
+              -1,
+              -1,
+              -1
+            ],
+            "max": [
+              1,
+              1,
+              2
+            ]
+          }
+        }
+      },
+      {
+        "id": "ENU",
+        "typeId": "Physics.Model:ReferenceFrame",
+        "label": "ENU",
+        "data": {
+          "dimension": 3,
+          "transform": {
+            "translation": [
+              0,
+              0,
+              0
+            ],
+            "basis": [
+              1,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      },
+      {
+        "id": "Gravite",
+        "typeId": "Physics.Model:Field",
+        "label": "Gravite",
+        "data": {
+          "quantityKind": "Acceleration",
+          "unit": "m/s²",
+          "componentShape": [
+            3
+          ],
+          "sampling": {
+            "kind": "uniform"
+          },
+          "initialValue": [
+            0,
+            0,
+            -9.81
+          ]
+        }
+      },
+      {
+        "id": "Corps01",
+        "typeId": "Physics.Model:RigidBody",
+        "label": "Corps01",
+        "data": {
+          "mass": 2,
+          "inertiaBody": [
+            0.1,
+            0,
+            0,
+            0,
+            0.1,
+            0,
+            0,
+            0,
+            0.15
+          ],
+          "initialPose": {
+            "position": [
+              0,
+              0,
+              0.2
+            ],
+            "orientation": [
+              0,
+              0,
+              0,
+              1
+            ]
+          },
+          "initialVelocity": [
+            0,
+            0,
+            -0.5
+          ],
+          "initialAngularVelocity": [
+            0,
+            0,
+            0
+          ],
+          "supports": [
+            {
+              "id": "Appui01",
+              "kind": "point",
+              "centerBody": [
+                0,
+                0,
+                -0.1
+              ],
+              "patchArea": 0.01,
+              "mediumId": "Patin01"
+            }
+          ]
+        }
+      },
+      {
+        "id": "Air01",
+        "typeId": "Physics.Model:FluidMedium",
+        "label": "Air01",
+        "data": {
+          "phase": "gas",
+          "thermalMode": "none"
+        }
+      },
+      {
+        "id": "Neige01",
+        "typeId": "Physics.Model:GranularMedium",
+        "label": "Neige01",
+        "data": {
+          "initialSettlement": 0,
+          "thermalMode": "lumped",
+          "initialTemperature": 263.15,
+          "thermalCapacity": 1000
+        }
+      },
+      {
+        "id": "Patin01",
+        "typeId": "Physics.Model:SolidMedium",
+        "label": "Patin01",
+        "data": {
+          "thermalMode": "lumped",
+          "initialTemperature": 293.15,
+          "thermalCapacity": 100
+        }
+      },
+      {
+        "id": "VolumeAir",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "label": "VolumeAir",
+        "data": {
+          "dimension": 3,
+          "embeddingDimension": 3,
+          "geometry": {
+            "kind": "box",
+            "min": [
+              -1,
+              -1,
+              0
+            ],
+            "max": [
+              1,
+              1,
+              2
+            ]
+          }
+        }
+      },
+      {
+        "id": "VolumeNeige",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "label": "VolumeNeige",
+        "data": {
+          "dimension": 3,
+          "embeddingDimension": 3,
+          "geometry": {
+            "kind": "box",
+            "min": [
+              -1,
+              -1,
+              -1
+            ],
+            "max": [
+              1,
+              1,
+              0
+            ]
+          }
+        }
+      },
+      {
+        "id": "VolumePatin",
+        "typeId": "Physics.Model:PhysicalDomain",
+        "label": "VolumePatin",
+        "data": {
+          "dimension": 3,
+          "embeddingDimension": 3,
+          "geometry": {
+            "kind": "box",
+            "min": [
+              -0.05,
+              -0.05,
+              0.1
+            ],
+            "max": [
+              0.05,
+              0.05,
+              0.11
+            ]
+          }
+        }
+      },
+      {
+        "id": "Surface01",
+        "typeId": "Physics.Model:Interface",
+        "label": "Surface01",
+        "data": {
+          "dimension": 2,
+          "embeddingDimension": 3,
+          "measure": 4,
+          "geometry": {
+            "kind": "plane",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "normal": [
+              0,
+              0,
+              1
+            ]
+          },
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "normalFrame": "world"
+        }
+      },
+      {
+        "id": "Reaction01",
+        "typeId": "Physics.Model:Transfer",
+        "label": "Reaction01",
+        "data": {
+          "kernelKind": "contactPenalty",
+          "parameters": {
+            "kind": "contactPenalty",
+            "stiffness": 2000,
+            "damping": 30,
+            "friction": 0.4,
+            "velocityEpsilon": 0.02,
+            "heatFractionBody": 0.5
+          }
+        }
+      },
+      {
+        "id": "Conduction01",
+        "typeId": "Physics.Model:Transfer",
+        "label": "Conduction01",
+        "data": {
+          "kernelKind": "thermalConductance",
+          "parameters": {
+            "kind": "thermalConductance",
+            "coefficient": 50
+          }
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "time",
+        "typeId": "Core.Execution:channel",
+        "from": {
+          "node": "step",
+          "port": "stepDuration"
+        },
+        "to": {
+          "node": "run",
+          "port": "stepDuration"
+        },
+        "data": {}
+      },
+      {
+        "id": "force",
+        "typeId": "Core.Execution:channel",
+        "from": {
+          "node": "load",
+          "port": "loads"
+        },
+        "to": {
+          "node": "run",
+          "port": "loads"
+        },
+        "data": {}
+      },
+      {
+        "id": "read-body",
+        "typeId": "Core.Execution:channel",
+        "from": {
+          "node": "run",
+          "port": "snapshot"
+        },
+        "to": {
+          "node": "body",
+          "port": "snapshot"
+        },
+        "data": {}
+      },
+      {
+        "id": "read-contacts",
+        "typeId": "Core.Execution:channel",
+        "from": {
+          "node": "run",
+          "port": "snapshot"
+        },
+        "to": {
+          "node": "contacts",
+          "port": "snapshot"
+        },
+        "data": {}
+      },
+      {
+        "id": "read-temperature",
+        "typeId": "Core.Execution:channel",
+        "from": {
+          "node": "run",
+          "port": "snapshot"
+        },
+        "to": {
+          "node": "temperature",
+          "port": "snapshot"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Drone01",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Drone01",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Monde",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Monde",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-ENU",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "ENU",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Gravite",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Gravite",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Corps01",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Corps01",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Air01",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Air01",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Neige01",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Neige01",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Patin01",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Patin01",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-VolumeAir",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "VolumeAir",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-VolumeNeige",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "VolumeNeige",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-VolumePatin",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "VolumePatin",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Surface01",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Surface01",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Reaction01",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Reaction01",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "Inclut-Conduction01",
+        "typeId": "Physics.Model:includes",
+        "from": {
+          "node": "Systeme01",
+          "port": "includes"
+        },
+        "to": {
+          "node": "Conduction01",
+          "port": "includes"
+        },
+        "data": {}
+      },
+      {
+        "id": "RepereMonde",
+        "typeId": "Physics.Model:domainFrame",
+        "from": {
+          "node": "Monde",
+          "port": "domainFrame"
+        },
+        "to": {
+          "node": "ENU",
+          "port": "domainFrame"
+        },
+        "data": {}
+      },
+      {
+        "id": "DomaineAir",
+        "typeId": "Physics.Model:domainPartOf",
+        "from": {
+          "node": "VolumeAir",
+          "port": "domainPartOf"
+        },
+        "to": {
+          "node": "Monde",
+          "port": "domainPartOf"
+        },
+        "data": {}
+      },
+      {
+        "id": "DomaineNeige",
+        "typeId": "Physics.Model:domainPartOf",
+        "from": {
+          "node": "VolumeNeige",
+          "port": "domainPartOf"
+        },
+        "to": {
+          "node": "Monde",
+          "port": "domainPartOf"
+        },
+        "data": {}
+      },
+      {
+        "id": "SupportGravite",
+        "typeId": "Physics.Model:fieldOn",
+        "from": {
+          "node": "Gravite",
+          "port": "fieldOn"
+        },
+        "to": {
+          "node": "Monde",
+          "port": "fieldOn"
+        },
+        "data": {}
+      },
+      {
+        "id": "RepereGravite",
+        "typeId": "Physics.Model:fieldFrame",
+        "from": {
+          "node": "Gravite",
+          "port": "fieldFrame"
+        },
+        "to": {
+          "node": "ENU",
+          "port": "fieldFrame"
+        },
+        "data": {}
+      },
+      {
+        "id": "Pesanteur",
+        "typeId": "Physics.Model:gravityField",
+        "from": {
+          "node": "Systeme01",
+          "port": "gravityField"
+        },
+        "to": {
+          "node": "Gravite",
+          "port": "gravityField"
+        },
+        "data": {}
+      },
+      {
+        "id": "Represente",
+        "typeId": "Physics.Model:represents",
+        "from": {
+          "node": "Corps01",
+          "port": "represents"
+        },
+        "to": {
+          "node": "Drone01",
+          "port": "represents"
+        },
+        "data": {}
+      },
+      {
+        "id": "Constituant",
+        "typeId": "Physics.Model:bodyMedium",
+        "from": {
+          "node": "Corps01",
+          "port": "bodyMedium"
+        },
+        "to": {
+          "node": "Patin01",
+          "port": "bodyMedium"
+        },
+        "data": {
+          "role": "pad"
+        }
+      },
+      {
+        "id": "AirOccupe",
+        "typeId": "Physics.Model:occupies",
+        "from": {
+          "node": "Air01",
+          "port": "occupies"
+        },
+        "to": {
+          "node": "VolumeAir",
+          "port": "occupies"
+        },
+        "data": {}
+      },
+      {
+        "id": "NeigeOccupe",
+        "typeId": "Physics.Model:occupies",
+        "from": {
+          "node": "Neige01",
+          "port": "occupies"
+        },
+        "to": {
+          "node": "VolumeNeige",
+          "port": "occupies"
+        },
+        "data": {}
+      },
+      {
+        "id": "PatinOccupe",
+        "typeId": "Physics.Model:occupies",
+        "from": {
+          "node": "Patin01",
+          "port": "occupies"
+        },
+        "to": {
+          "node": "VolumePatin",
+          "port": "occupies"
+        },
+        "data": {}
+      },
+      {
+        "id": "Dessous",
+        "typeId": "Physics.Model:interfaceParticipant",
+        "from": {
+          "node": "Surface01",
+          "port": "interfaceParticipant"
+        },
+        "to": {
+          "node": "Neige01",
+          "port": "interfaceParticipant"
+        },
+        "data": {
+          "role": "snow",
+          "side": "minus"
+        }
+      },
+      {
+        "id": "Dessus",
+        "typeId": "Physics.Model:interfaceParticipant",
+        "from": {
+          "node": "Surface01",
+          "port": "interfaceParticipant"
+        },
+        "to": {
+          "node": "Air01",
+          "port": "interfaceParticipant"
+        },
+        "data": {
+          "role": "air",
+          "side": "plus"
+        }
+      },
+      {
+        "id": "ModeleReaction",
+        "typeId": "Physics.Model:transferOnInterface",
+        "from": {
+          "node": "Reaction01",
+          "port": "transferOnInterface"
+        },
+        "to": {
+          "node": "Surface01",
+          "port": "transferOnInterface"
+        },
+        "data": {
+          "mode": "contactTemplate"
+        }
+      },
+      {
+        "id": "ModeleConduction",
+        "typeId": "Physics.Model:transferOnInterface",
+        "from": {
+          "node": "Conduction01",
+          "port": "transferOnInterface"
+        },
+        "to": {
+          "node": "Surface01",
+          "port": "transferOnInterface"
+        },
+        "data": {
+          "mode": "contactTemplate"
+        }
+      }
+    ]
+  }
+}

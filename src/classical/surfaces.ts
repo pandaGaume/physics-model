@@ -4,20 +4,25 @@
  */
 
 import { ModelError, type IPhysicsModel } from "../model/contracts.js";
-import type { IConstitutiveParameters, IFrameTransform, IGeometry, ITransferParameters, Vec3 } from "../model/values.js";
+import type { IFrameTransform, IGeometry, ITransferParameters, Vec3 } from "../model/values.js";
+import type { Compaction } from "./fields.js";
 import { sampleField } from "./sampling.js";
 import type { World } from "./snapshot.js";
 
-/** One enabled plane. Its world-space normal points away from the contacted medium. */
-export interface Surface {
+/** Geometric budget shared by direct contacts and templates. */
+export interface Plane {
     readonly id: string;
     readonly point: Vec3;
     readonly normal: Vec3;
     readonly area?: number;
+}
+
+/** One enabled template. Its world-space normal points away from the contacted medium. */
+export interface Surface extends Plane {
     readonly targetId: string;
     readonly transferIds: readonly string[];
     readonly penalty: Extract<ITransferParameters, { kind: "contactPenalty" }>;
-    readonly compaction?: Extract<IConstitutiveParameters, { kind: "snowCompaction" }>;
+    readonly compaction?: Compaction;
     readonly settlementId?: string;
 }
 
@@ -69,9 +74,14 @@ function supportFrame(model: IPhysicsModel, fieldId: string): string | undefined
 }
 
 /** Sampling positions belong to the support, independent of the frame of the field's components. */
-export function fieldCoordinates(world: World, fieldId: string): (position: Vec3) => Vec3 {
+export function fieldFrame(world: World, fieldId: string) {
     if (!world.fields.has(fieldId)) throw new ModelError("UNKNOWN_FIELD", fieldId, "Field outside the selected system");
-    return bindFrame(world.design, supportFrame(world.design, fieldId)).local;
+    return bindFrame(world.design, supportFrame(world.design, fieldId));
+}
+
+/** Convert a world position to coordinates on the sampling support. */
+export function fieldCoordinates(world: World, fieldId: string): (position: Vec3) => Vec3 {
+    return fieldFrame(world, fieldId).local;
 }
 
 /** Prebind a prescribed SI acceleration. A uniform field needs no per-step transform or graph lookup. */
@@ -87,7 +97,7 @@ export function bindGravity(world: World, systemId: string): (position: Vec3) =>
         const gravity = Object.freeze(vector(field.value as Vec3));
         return () => gravity;
     }
-    const { local } = bindFrame(design, support);
+    const local = fieldCoordinates(world, field.id);
     const axes = field.sampling.counts.length;
     return position => {
         const p = local(position);
@@ -106,35 +116,44 @@ function target(world: World, surface: string) {
     }
     const targetId = candidates[0].ofin!.id;
     const reverse = design.getProperty(candidates[0].id, "physics.interfaceParticipant.side") === "plus";
-    let compaction: Surface["compaction"];
-    for (const link of design.incoming(targetId, "physics.lawForMedium")) {
-        const law = link.oini!.id;
-        if (!world.members.has(law) || !design.getProperty(law, "physics.PhysicalLaw.enabled")) continue;
-        const params = design.getProperty<IConstitutiveParameters>(law, "physics.ConstitutiveLaw.parameters")!;
-        if (params.kind !== "snowCompaction") continue;
-        if (compaction) throw new ModelError("MULTIPLE_PRODUCERS", targetId, "Multiple snow compaction laws");
-        compaction = params;
-    }
+    return { targetId, reverse, ...settlementTarget(world, surface, targetId) };
+}
+
+/** An explicit contact already identifies the target, even on a plane without a template. */
+export function settlementTarget(world: World, surface: string, targetId: string) {
     const mediumField = world.roles.get(targetId)?.get("settlement");
     const patchField = world.roles.get(surface)?.get("settlement");
-    if (compaction && (!mediumField || (patchField && world.fields.get(mediumField)!.key !== world.fields.get(patchField)!.key))) {
+    const field = mediumField ? world.fields.get(mediumField) : undefined;
+    const compaction = field?.producerId === targetId ? world.compaction.get(field.key) : undefined;
+    if (compaction && patchField && field!.key !== world.fields.get(patchField)!.key) {
         throw new ModelError("INVALID_SETTLEMENT", surface, "Compaction requires a single settlement field on the target medium");
     }
-    if (compaction && mediumField) {
-        const initial = world.fields.get(mediumField)!.value;
-        const limit = compaction.maxSettlement;
-        if (typeof initial === "number" ? initial > limit : initial.some(value => value > limit)) {
-            throw new ModelError("INVALID_SETTLEMENT", mediumField, "Initial settlement exceeds the constitutive limit");
-        }
+    return { compaction, settlementId: compaction ? mediumField : patchField ?? mediumField };
+}
+
+/** Bind area and tangent geometry independently of automatic collision detection. */
+export function bindPlanes(world: World): Plane[] {
+    const { design } = world;
+    const planes: Plane[] = [];
+    for (const id of [...world.members].filter(item => design.isA(item, "physics.Interface")).sort()) {
+        const plane = design.getProperty<IGeometry>(id, "physics.PhysicalDomain.geometry")!;
+        if (plane.kind !== "plane" || design.getProperty(id, "physics.Interface.boundaryKind") !== "sharp") continue;
+        const frame = bindFrame(design, design.outgoing(id, "physics.domainFrame")[0]?.ofin?.id);
+        const point = frame.point(plane.point);
+        if (!point.every(Number.isFinite)) throw new ModelError("INVALID_TRANSFORM", id, "Plane origin overflowed");
+        const n = frame.vector(plane.normal);
+        const length = Math.hypot(...n);
+        const normal: Vec3 = [n[0] / length, n[1] / length, n[2] / length];
+        planes.push({ id, point, normal, area: design.getProperty<number>(id, "physics.PhysicalDomain.measure") ?? plane.area });
     }
-    return { targetId, reverse, compaction, settlementId: compaction ? mediumField : patchField ?? mediumField };
+    return planes;
 }
 
 /** Bind the selected system's enabled contact templates in deterministic order. */
-export function bindSurfaces(world: World): readonly Surface[] {
+export function bindSurfaces(world: World, planes = bindPlanes(world)): readonly Surface[] {
     const { design } = world;
     const surfaces: Surface[] = [];
-    for (const id of [...world.members].filter(item => design.isA(item, "physics.Interface")).sort()) {
+    for (const { id, point, normal: axis, area } of planes) {
         const transferIds: string[] = [];
         let penalty: Surface["penalty"] | undefined;
         for (const binding of design.incoming(id, "physics.transferOnInterface")) {
@@ -148,21 +167,12 @@ export function bindSurfaces(world: World): readonly Surface[] {
             penalty = params;
         }
         if (!penalty) continue;
-        const plane = design.getProperty<IGeometry>(id, "physics.PhysicalDomain.geometry")!;
-        if (plane.kind !== "plane") throw new ModelError("INVALID_CONTACT_SURFACE", id, "Expected a plane");
-        const frame = bindFrame(design, design.outgoing(id, "physics.domainFrame")[0]?.ofin?.id);
         const { targetId, reverse, compaction, settlementId } = target(world, id);
-        const point = frame.point(plane.point);
-        if (!point.every(Number.isFinite)) throw new ModelError("INVALID_TRANSFORM", id, "Plane origin overflowed");
-        const n = frame.vector(plane.normal);
         // The interface normal goes from minus to plus. The reaction points out of the target.
-        const signedLength = (reverse ? -1 : 1) * Math.hypot(...n);
-        const component = (v: number) => v === 0 ? 0 : v / signedLength;
-        const normal: Vec3 = [component(n[0]), component(n[1]), component(n[2])];
+        const normal: Vec3 = reverse ? [(-axis[0]) || 0, (-axis[1]) || 0, (-axis[2]) || 0] : axis;
         surfaces.push({
             id, targetId, penalty, compaction, settlementId, transferIds: transferIds.sort(),
-            point, normal,
-            area: design.getProperty<number>(id, "physics.PhysicalDomain.measure") ?? plane.area,
+            point, normal, area,
         });
     }
     return surfaces;

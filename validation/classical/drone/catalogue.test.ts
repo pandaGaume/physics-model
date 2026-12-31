@@ -75,7 +75,7 @@ test("all 15 concrete classes and all 26 relations coexist in a reloadable desig
     const abstract = ["PhysicalElement", "PhysicalRepresentation", "PhysicalLaw"];
     const declarations = [...abstract.map(name => "physics." + name), ...concrete, ...links];
     const attributes = declarations.flatMap(name => schema.definition(name)!.atts());
-    expect(new Set(attributes.map(att => att.id)).size).toBe(77);
+    expect(new Set(attributes.map(att => att.id)).size).toBe(76);
     for (const att of attributes) {
         expect(att.id).toBe(att.owner.id + "." + att.metadata!.name);
         expect(schema.definition(att.id)).toBe(att);

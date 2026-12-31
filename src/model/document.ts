@@ -71,6 +71,40 @@ export function readLinks(data: unknown): IModelLink[] {
     });
 }
 
+// Compare the detached JSON data, never the evaluator's mutable objects.
+// Only the order of object keys is immaterial. Arrays retain their order.
+function sameValue(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    if (Array.isArray(a)) {
+        return Array.isArray(b) && a.length === b.length && a.every((value, i) => sameValue(value, b[i]));
+    }
+    return !Array.isArray(b) && sameFields(a as RecordValue, b as RecordValue);
+}
+
+function sameFields(a?: RecordValue, b?: RecordValue): boolean {
+    if (a === b) return true;
+    if (!a) return !b || Object.keys(b).length === 0;
+    if (!b) return Object.keys(a).length === 0;
+    const keys = Object.keys(a);
+    if (keys.length !== Object.keys(b).length) return false;
+    for (const key of keys) {
+        if (!Object.hasOwn(b, key) || !sameValue(a[key], b[key])) return false;
+    }
+    return true;
+}
+
+/** @internal Empty values or refs mean no bindings. Relation order remains observable in adjacency. */
+export function sameLinks(a: readonly IModelLink[], b: readonly IModelLink[]): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+        const x = a[i], y = b[i];
+        if (x.id !== y.id || x.definition !== y.definition || x.ini !== y.ini || x.fin !== y.fin ||
+            !sameFields(x.values, y.values) || !sameFields(x.refs, y.refs)) return false;
+    }
+    return true;
+}
+
 function readResource(raw: unknown, index: number): IResourceRef {
     const field = `resources[${index}]`;
     const row = record(raw, field, ["id", "dtype", "codec", "shape", "revision", "digest"]);

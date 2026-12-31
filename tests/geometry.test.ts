@@ -1,6 +1,6 @@
 /**
  * Checks domain dimensions, coordinate frames and rigid body supports in the design graph.
- * Each interface accounts for its own active contact area in a consistent frame.
+ * Each interface accounts for its own contact area in a consistent frame.
  */
 import { describe, expect, it } from "vitest";
 import { createPhysicsSchema, loadModel, type IModelDocument, type IModelLink, type IModelNode } from "../src/model/index.js";
@@ -140,21 +140,67 @@ describe("interfaces", () => {
         return doc;
     }
 
-    function patch(id: string, area: number, active = true, surface = "surface"): IModelLink[] {
+    function patch(id: string, area: number, surface = "surface"): IModelLink[] {
         return [
-            { id, definition: "physics.contact", ini: "rigid", fin: surface, values: { supportId: id, patchId: id, area, active } },
+            { id, definition: "physics.contact", ini: "rigid", fin: surface, values: { supportId: id, patchId: id, area } },
             { id: "target-" + id, definition: "physics.contactTargetMedium", ini: id, fin: "a" },
             { id: "law-" + id, definition: "physics.transferOnContact", ini: "reaction", fin: id },
         ];
     }
 
-    it.each(["measure", "plane"])("bounds cumulative active contact area from %s with rounding tolerance", source => {
+    it("represents contact by the OLINK alone and rejects a separated support", () => {
+        const model = load(contactDesign());
+        expect(model.definition("physics.contact.active")).toBeUndefined();
+        const rows = patch("tip", 0.1);
+        for (const active of [false, true]) {
+            rows[0].values!.active = active;
+            expect(() => model.withSessionLinks(rows)).toThrow(expect.objectContaining({ code: "INVALID_ATTRIBUTE" }));
+        }
+        delete rows[0].values!.active;
+        rows[0].values!.gap = 0.001;
+        expect(() => model.withSessionLinks(rows)).toThrow(expect.objectContaining({ code: "INVALID_VALUE" }));
+        for (const gap of [0, -0.001]) {
+            rows[0].values!.gap = gap;
+            const view = model.withSessionLinks(rows);
+            expect(view.outgoing("rigid", "physics.contact")).toHaveLength(1);
+            expect(view.getProperty("tip", "physics.contact.gap")).toBe(gap);
+            expect(view.resolve("tip")).not.toHaveProperty("active");
+        }
+        expect(model.outgoing("rigid", "physics.contact")).toHaveLength(0);
+    });
+
+    it("an extension ATT named active cannot disable inherited contact obligations", () => {
+        const schema = createPhysicsSchema();
+        schema.link("test.contact", "physics.RigidBody", "physics.Interface", { transient: true }).extends =
+            [schema.definition("physics.contact")!];
+        schema.attribute("test.contact", "active", { kind: "boolean", required: true });
+        const doc = contactDesign();
+        doc.nodes[0].values!.measure = 0.2;
+        const model = loadModel(schema, doc);
+        const rows = patch("tip", 0.1);
+        rows[0].definition = "test.contact";
+        rows[0].values!.active = false;
+        const view = model.withSessionLinks(rows);
+        expect(view.getProperty("tip", "test.contact.active")).toBe(false);
+        expect(view.instances("physics.contact")).toHaveLength(1);
+        expect(() => view.withSessionLinks(patch("heel", 0.2))).toThrow(
+            expect.objectContaining({ code: "CONTACT_AREA_EXCEEDED" }),
+        );
+        expect(() => model.withSessionLinks(rows.slice(0, 2))).toThrow(expect.objectContaining({ code: "INVALID_REACTION" }));
+        expect(() => model.withSessionLinks([rows[0], rows[2]])).toThrow(
+            expect.objectContaining({ code: "INVALID_INSTANCE" }),
+        );
+        expect(() => model.withSessionLinks([...rows, { ...rows[1], id: "extra" }])).toThrow(
+            expect.objectContaining({ code: "INVALID_INSTANCE" }),
+        );
+    });
+
+    it.each(["measure", "plane"])("bounds cumulative contact area from %s with rounding tolerance", source => {
         const doc = contactDesign(), values = doc.nodes[0].values!;
         if (source === "measure") values.measure = 0.3;
         else values.geometry = { ...plane, area: 0.3 };
         const first = load(doc).withSessionLinks(patch("tip", 0.1));
         expect(first.withSessionLinks(patch("heel", 0.2)).resolve("heel")).toBeDefined();
-        expect(first.withSessionLinks(patch("heel", 0.21, false)).resolve("heel")).toBeDefined();
         expect(() => first.withSessionLinks(patch("heel", 0.21))).toThrow(expect.objectContaining({
             code: "CONTACT_AREA_EXCEEDED", subjectId: "surface",
         }));
@@ -170,8 +216,8 @@ describe("interfaces", () => {
         doc.nodes[0].values!.measure = 0.2;
         doc.nodes.push({ ...doc.nodes[0], id: "other", values: { ...doc.nodes[0].values } });
         doc.links.push(...doc.links.slice(0, 2).map(link => ({ ...link, id: "other-" + link.id, ini: "other" })));
-        const active = load(doc).withSessionLinks([...patch("tip", 0.1), ...patch("heel", 0.2, true, "other")]);
-        expect(active.instances("physics.contact")).toHaveLength(2);
+        const session = load(doc).withSessionLinks([...patch("tip", 0.1), ...patch("heel", 0.2, "other")]);
+        expect(session.instances("physics.contact")).toHaveLength(2);
     });
 
     it("composes child-to-parent bases for world normals and ignores translation", () => {

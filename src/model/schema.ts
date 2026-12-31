@@ -94,11 +94,11 @@ export class PhysicsSchema {
     /** Declare a class with one optional direct base. */
     define(id: string, baseId?: string, abstract = false): GraphClass {
         const base = baseId === undefined ? undefined : this.requireDefinition(baseId);
-        if (base && (base instanceof GraphLink || base instanceof GraphAtt)) {
-            throw new ModelError("INVALID_BASE", id, "Expected an object class");
-        }
         const definition = new GraphClass();
-        if (base) definition.extends = [base];
+        if (base) {
+            this.checkBase(id, definition, base);
+            definition.extends = [base];
+        }
         this.register(id, definition);
         if (abstract) this.abstractClasses.add(definition);
         return definition;
@@ -176,6 +176,8 @@ export class PhysicsSchema {
     /** Validate all native declarations before creating any instances. */
     check(): void {
         for (const [id, definition] of this.declarations) {
+            // Plugins can edit extends. Validate every base before the snapshot reconnects it by id.
+            for (const base of definition.extends ?? []) this.checkBase(id, definition, base);
             const issues = checkSchema(definition);
             if (issues.length) throw new ModelError("INVALID_SCHEMA", id, issues.join(", "));
             // A session must not extend a design-only role after its domain rules have run.
@@ -224,6 +226,19 @@ export class PhysicsSchema {
             Object.freeze(type);
         }
         return copy;
+    }
+
+    private checkBase(id: string, definition: IClass, base: IClass): void {
+        if (this.declarations.get(base.id) !== base) {
+            throw new ModelError("INVALID_BASE", id, "Expected a base from this schema");
+        }
+        // Ordinary CLASS bases are shared. Only LINKs have endpoints and only ATTs have an owner.
+        if (base instanceof GraphLink && !(definition instanceof GraphLink)) {
+            throw new ModelError("INVALID_BASE", id, "Only a LINK can specialize the LINK " + base.id);
+        }
+        if (base instanceof GraphAtt && !(definition instanceof GraphAtt)) {
+            throw new ModelError("INVALID_BASE", id, "Only an ATT can specialize the ATT " + base.id);
+        }
     }
 
     private requireDefinition(id: string): IClass {

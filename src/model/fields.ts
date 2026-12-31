@@ -99,18 +99,16 @@ function checkRole(model: IPhysicsModel, link: string, owner: string, role: stri
     if (!matches) throw new ModelError("INVALID_FIELD_SHAPE", link, `Invalid component shape for ${role}`);
 }
 
-/** Identify the owner of the V1 write for a normalized role, including implicit session fields. */
-export function produces(model: IPhysicsModel, owner: string, role: string): boolean {
+/** Compilation checks all declarations. A session can only grant rights from its selected laws. */
+export function produces(model: IPhysicsModel, owner: string, role: string, members?: ReadonlySet<string>): boolean {
     if (role === "temperature") return model.getProperty(owner, "physics.Medium.thermalMode") === "lumped";
     if (role === "molarinventory") return model.getProperty(owner, "physics.FluidMedium.phase") === "gas";
-    if (role === "pressure" && model.isA(owner, "physics.contact")) {
-        return model.getProperty(owner, "physics.contact.active") === true;
-    }
+    if (role === "pressure" && model.isA(owner, "physics.contact")) return true;
     if (role !== "pressure" && role !== "density" && role !== "settlement") return false;
     const kernel = role === "settlement" ? "snowCompaction" : "idealGas";
     const writers = model.incoming(owner, "physics.lawForMedium").filter(link => {
         const law = link.oini!.id;
-        return model.getProperty(law, "physics.PhysicalLaw.enabled") !== false &&
+        return (!members || members.has(law)) && model.getProperty(law, "physics.PhysicalLaw.enabled") !== false &&
             model.getProperty(law, "physics.PhysicalLaw.kernelKind") === kernel;
     });
     if (writers.length > 1) {

@@ -16,9 +16,22 @@ Le dépôt autonome `physics-model` porte la V1 classique du document 01, *Modè
 | 2 | Sessions isolées | Une requête réussie publie une seule révision. Une requête en échec ne change aucune valeur publiée. |
 | 3 | Atterrissage sans interface graphique | La chute, le contact, l’équilibre, la séparation et le tassement respectent les valeurs de référence. |
 | 4 | Bilans multiphysiques | Le premier flux thermique vaut 15 W. Les échanges conservent les quantités attendues. |
-| 5 | Plugin et intégration | Studio et `graph-job` reproduisent les mêmes résultats à la tolérance définie. |
+| 4 bis | Transitions, bilans et stabilité | Les sondes préservent les trajectoires. Le travail de bascule est traçable et la diffusion reste stable près de l’équilibre. |
+| 4 ter | Énergie sur pente, sondes et arrondis | Le résidu décroît avec le pas. La lecture de Bell respecte le budget et les petites variations de matière se cumulent. |
+| 4 quater | Tassement partagé, traversées de grille et cardinalités | La géométrie reste cohérente dans un repère tourné. Chaque ressort participe au bilan et les sondes conservent leurs cibles valides. |
+| 4 quinquies | Surface continue et diagonales | Une frontière de cellule ne crée aucune marche. |
+| 4 sexies | Appuis, échanges et précision du temps | Le drone reste centré sur quatre patins. Les échanges suivent le contact et le résultat sur une pente résiste au changement de résolution. |
+| 4 septies | Durée de vie des OLINK et lectures du graphe | La séparation retire le contact. Les champs des milieux sont navigables et les sondes suivent les instances de la vue courante. |
+| 4 octies | Contrat de session, identifiants et navigation | Un adaptateur préserve les champs. Un appui ne récupère aucun identifiant retiré. Une sonde inchangée conserve ses relations. |
+| 4 nonies à 4 duodecies | Clôture du socle et [limites connues](LIMITES.md) | Les clients du drone et de Bell compilent, les références aux relations retirées disparaissent et les résultats physiques restent stables. |
+| 5 | Plugin et intégration, clôturé | Studio et `graph-job` reproduisent les mêmes résultats à la tolérance définie. |
+| 5 bis | Autonomie de Studio et intégrité des documents, clôturé | Une sauvegarde sans plugin conserve les deux exemples. Les câbles rompus et les mesures indisponibles sont signalés avant export. |
 
 Le premier point de revue se situe à la fin de 1C. Une erreur d’identité ou une hypothèse spatiale imposée à Bell se corrige à ce stade, avant que les autres classes ou le solveur dépendent de l’API.
+
+## Décision d’architecture pour le plugin Thermodynamique
+
+Le futur plugin **Thermodynamique** prendra en charge le bilan des échanges radiatifs dans l’espace, notamment l’émission infrarouge des surfaces et l’absorption du flux solaire. Cette extension est distincte du lot 4 et du plugin d’intégration de Graph Studio. En son absence, le vide ne provoque aucun refroidissement radiatif dans la simulation.
 
 ## Répartition entre les dépôts
 
@@ -90,7 +103,7 @@ Si le second graphe exige une importation de `/classical`, un champ spatial arti
 
 Préparer le package public et le package privé de validation. Vérifier séparément leurs types et leurs tests. Compiler l’entrée `/model` avant de valider son utilisation depuis le package privé. Introduire les autres entrées avec leur première utilisation.
 
-1. Vérifier la révision de `@cyanmycelium/graph-core/graph` effectivement chargée. Le lot 1D requiert la version locale de `refactoring-Schema` qui vérifie les extrémités héritées des LINK et compte les spécialisations pour chaque ancêtre. Recompiler le dépôt voisin avant les tests entre dépôts.
+1. Utiliser `@cyanmycelium/graph-core` 0.6.0 depuis npm. La version publiée vérifie les extrémités héritées des LINK, compte les spécialisations pour chaque ancêtre et expose les noms qualifiés des ATT au format `owner:name`.
 2. Exercer directement `GraphClass`, `GraphLink`, `GraphAtt`, `GraphNode` et `GraphOLink` sur un graphe réduit. Construire un lien de contact et un second lien qui le cible. Cloner le graphe complet, vérifier que le second lien vise la copie du premier, puis détacher la copie sans toucher l’original.
 3. Vérifier que les attributs requis sont accessibles par leur nom de champ ou leur accesseur. Vérifier que les relations descriptives n’entrent pas dans la liste des canaux.
 
@@ -148,7 +161,7 @@ Compléter les contrôles natifs par les règles physiques portant sur les unit�
 
 **Vérification du lot 1D**
 
-La variante `validation/classical/drone/catalogue.test.ts` exerce les 15 classes concrètes, les 26 LINK et les identités des 77 ATT. Le test `validation/coexistence.test.ts` réunit le drone et Bell, puis spécialise des relations existantes pour vérifier le contrôle des extrémités et les cardinalités polymorphes. Le catalogue quantique reste dans sa validation privée.
+La variante `validation/classical/drone/catalogue.test.ts` exerce les 15 classes concrètes, les 26 LINK et les identités des 76 ATT. Le test `validation/coexistence.test.ts` réunit le drone et Bell, puis spécialise des relations existantes pour vérifier le contrôle des extrémités et les cardinalités polymorphes. Le catalogue quantique reste dans sa validation privée.
 
 Les champs conservent leurs unités de conception. Quantia vérifie leur compatibilité avec les grandeurs connues, y compris `AmountOfSubstance` et la mole. Les contrôles de producteurs portent sur les liaisons et alias explicitement déclarés. Le contrôle de recouvrement du graphe utilise l’identité de zone ou la coïncidence du point sur une même interface.
 
@@ -204,11 +217,21 @@ Le catalogue `src/model/physics.schema.json` contient les déclarations, les uni
 
 La simulation lie les plans et les corps du système une seule fois. À chaque sous-pas elle utilise la réaction correspondant à la pose courante, intègre les vitesses puis la pose, met à jour le champ de tassement et prépare les contacts du nouvel état. La masse effective inclut l’inertie de rotation. Une erreur de stabilité, de recouvrement ou de producteur annule toute la requête.
 
-Les surfaces de contact sont assimilées à des disques de même aire pour détecter les recouvrements. Un champ de tassement uniforme correspond à une cellule. Sur grille, la cellule la plus proche reçoit l’incrément et le calcul de la perte élastique tient compte de l’interpolation. Le sol reste immobile.
+Les surfaces de contact sont assimilées à des disques de même aire pour détecter les recouvrements. Un champ de tassement uniforme correspond à une cellule. Sur grille, le lot 4 sexies répartit désormais l’incrément sur l’empreinte du patin et recalcule la perte élastique par interpolation. Le sol reste immobile.
 
 **Vérification**
 
 `validation/classical/drone/landing.test.ts` vérifie la convergence de l’impact, l’équilibre, le frottement, le tassement et le décollage. `contact-session.test.ts` couvre les contacts imposés, les ATT homonymes, la liaison d’un LINK à un contact calculé et le bilan sur grille. `validation/landing-bell.test.ts` compare le drone seul au système mixte sur 100 sous-pas. Les deux qubits conservent leur identité et le moteur ne rappelle aucun validateur de conception.
+
+### Lot 3 bis. Stabiliser les contacts avant les transferts
+
+1. Borner ensemble les impulsions tangentielles des appuis d’un même corps. Mesurer la dissipation par le travail de l’impulsion retenue. Vérifier le glissement lent, l’impact oblique et les appuis multiples.
+2. Appliquer le bilan de surface et le contrôle de recouvrement aux contacts directs et aux modèles de contact. La pression prescrite en début de sous-pas alimente le tassement de la même façon que la pression calculée.
+3. Réserver le champ de tassement et ses alias à la loi active du système sélectionné. Quand une zone disparaît, retirer les OLINK qui la ciblent et ceux qui en dépendent. Préserver les autres liens et les vues déjà publiées.
+4. Réutiliser les liaisons de champs sur une topologie de contact stable. Différer la construction des LINK jusqu’à leur consultation. Les disques mobiles restent contrôlés à chaque sous-pas. Une grille validée et inchangée ne doit plus être parcourue en entier.
+5. Vérifier Bell dans une composante indépendante puis reliée au système. Une lecture filtrée des facteurs doit éviter de reconstruire les qubits. La navigation complète doit restituer l’état de la révision consultée, même après réinitialisation.
+
+**Critères vérifiés.** À 1 962 Pa pendant 1 ms, les deux modes de contact donnent 5,81 µm de tassement. Deux disques de 0,01 m² distants de 5 cm provoquent une annulation. Deux disques disjoints laissent 3,98 m² exposés sur 4 m². Dans le test de glissement lent à 2 ms, l’énergie cinétique passe de 10 nJ à environ 1,40 nJ. Le bilan enregistre environ 8,60 nJ de dissipation.
 
 ### Lot 4. Ajouter les bilans et transferts classiques
 
@@ -222,9 +245,123 @@ Commencer par les deux capacités thermiques du patin et de la neige. Traiter en
 
 Les valeurs d’Euler ci-dessus servent à vérifier un sous-pas isolé. Pour une requête découpée en plusieurs sous-pas, vérifier la conservation et la convergence vers la solution analytique. Viser une tolérance de 10⁻⁹ pour les bilans linéaires équilibrés et de 10⁻¹² pour la norme du quaternion en double précision.
 
+**Réalisation du lot 4.** La session lie les capacités, les potentiels imposés et les volumes au démarrage. Les OLINK de contact déterminent les transferts locaux et l’aire restante des échanges exposés. Une révision publie les flux instantanés dans `snapshot.transfers`, les grandeurs des gaz dans `snapshot.gases` et les températures et inventaires dans les champs canoniques. Le bilan de la requête est disponible dans `report.balance`.
+
+Le calcul utilise les flux du début du sous-pas. La durée maximale tient compte de la somme des conductances par capacité et de tous les débits sortants par espèce. L’intégrateur conserve les fractions de chaleur trop petites pour modifier immédiatement la température en double précision. Le travail de glissement effectivement dissipé se répartit entre les deux milieux. L’amortissement, le tassement et les parts sans destinataire thermique restent dans les pertes non thermiques.
+
+Les tests `validation/transfers.test.ts` et `validation/gas.test.ts` vérifient les trois références ci-dessus. `validation/classical/drone/thermal.test.ts` vérifie le premier flux de 15 W et l’arrêt des échanges au décollage. `validation/thermal-bell.test.ts` compare le drone seul au drone accompagné d’un circuit indépendant ou inclus dans le système, sans validation du graphe pendant le calcul.
+
+### Lot 4 bis. Stabiliser les échanges et les transitions de contact
+
+1. À pose constante, porter au travail externe la variation d’énergie des ressorts du solveur lors du passage à une réaction imposée ou du retour à une réaction automatique. Pour 9,81 mm de compression et 2 000 N/m, la prise en charge par l’hôte retire 0,0962361 J et la restitution apporte la même énergie. Une tentative abandonnée ne compte jamais dans le bilan.
+2. Conserver les températures sur grille en lecture pour les extensions. Refuser toute injection sur une capacité non uniforme, même via un alias ou sur une grille d’une cellule. Une part de chaleur de frottement destinée à une telle grille entraîne aussi l’annulation de la requête.
+3. Borner la diffusion explicite par `0,25 V / Σ(D A / ℓ)` pour chaque volume et chaque espèce, en plus de la borne de retrait. Les deux extrémités de chaque échange participent au calcul, même à flux nul.
+4. Retirer les sondes d’une zone remplacée et leurs dépendances transitives avant de vérifier les zones restantes. Préserver les sondes des autres appuis. Une extrémité inconnue reste une erreur.
+5. Lier séparément les rôles `Medium` et `Transfer` d’une même CLASS. Dans le modèle mixte, le conducteur local conserve son flux de 15 W et la paire de Bell son état partagé.
+6. Choisir la partition à partir des transferts applicables, y compris lorsque la surface exposée change. Le budget peut refuser la requête. Toute partition acceptée est indépendante du budget disponible. Le lot 4 ter précise le décompte des évaluations dans `report.substeps`.
+
+Le calcul des apports parcourt les destinataires actifs. Les champs inchangés partagent leurs valeurs initiales et la liste des champs est construite à la demande. Une grille de tassement modifiée dispose d’une copie privée par requête. Les vues conservées par les évaluateurs retrouvent leurs valeurs grâce aux modifications de cellules enregistrées pendant la requête.
+
+Les contrôles de régression se trouvent dans `validation/classical/drone/transition.test.ts`, `thermal.test.ts`, `settlement-scope.test.ts`, `validation/thermal-scope.test.ts` et `validation/gas.test.ts`. Le test `validation/thermal-bell.test.ts` vérifie également l’absence de validation du graphe pendant le calcul.
+
+### Lot 4 ter. Conserver les bilans et rendre les sondes neutres
+
+1. Sur une grille interpolée, déduire la réaction, la vitesse d’amortissement et la masse effective du gradient de l’écart entre l’appui et la neige. Vérifier la convergence de l’énergie cinétique de translation et de rotation additionnée à celle du ressort. Le traitement des changements de cellule a ensuite été remplacé par la reconstruction continue du lot 4 quinquies.
+2. Appliquer la même tolérance relative à la partition et à son acceptation. Une tentative rejetée impose un pas strictement plus court ou un diagnostic. Les deux écritures de 46 trames à 60 Hz aboutissent à 736 sous-pas pour une limite de 1/960 s.
+3. Décompter dans `report.substeps` et `maxSubsteps` les pas acceptés et les tentatives abandonnées qui proposent des taux ou remplacent les LINK de session. Une lecture seule peut être rappelée sans consommer le budget. Un tableau `sessionLinks` vide demande un retrait et compte donc comme une contribution.
+4. Faire expirer les LINK dépendants quand une cible connue est retirée, y compris au retour d’un contact imposé vers un contact automatique. Vérifier aussi les déclarations écartées pour signaler les erreurs d’identité, d’extrémités ou d’ATT. Seuls les LINK survivants interviennent dans les cardinalités finales.
+5. Conserver et annuler avec l’état les restes d’arrondi par inventaire et par espèce pour les flux imposés et diffusifs. Contrôler séparément le gain et la perte des deux volumes.
+6. Partager les pages de valeurs inchangées entre les sous-pas et réutiliser les vues scalaires immuables. La première lecture de la liste complète d’une révision reste proportionnelle au nombre de champs.
+
+Les tests ciblés se trouvent dans `validation/classical/drone/settlement-energy.test.ts`, `validation/partition-bell.test.ts`, `validation/transition-bell.test.ts`, `validation/gas.test.ts` et `validation/passive-fields.test.ts`.
+
+### Lot 4 quater. Résoudre les traversées de grille et les dépendances partagées
+
+1. Utiliser les mêmes coordonnées normalisées pour l’échantillon, la cellule propriétaire et le balayage entre deux poses. Le lot 4 quinquies étend la vérification d’invariance par rotation à la traversée des diagonales.
+2. Modifier la profondeur une seule fois par cellule. Après toutes les écritures, calculer à pose fixe la perte de chaque ressort automatique actif lisant un champ modifié, y compris via un alias.
+3. Pour une grille interpolée avec des nœuds intérieurs, examiner le segment projeté avant toute écriture. Au changement de pente sous charge, viser au plus 1/64 de maille par sous-pas sur l’axe le plus rapide. Appliquer également ce raffinement si la variation de profondeur projetée dépasse 1/64 de la pénétration dans le plan initial. Réserver le budget de la suite de la requête et reprendre la partition après l’intervalle affiné. Une impossibilité de subdivision annule la requête entière.
+4. Reconnaître la substitution effective d’un contact grâce au type hérité et aux ATT résolus. Vérifier les cardinalités des LINK de mesure une fois leurs cibles déterminées. Un contact inactif ne remplace aucun appui.
+5. Contrôler à la liaison les inventaires uniformes en SI, y compris les taux de l’hôte seul. Sans espèces déclarées, compenser chaque composante indépendamment. Les extensions sur grille conservent leurs axes spatiaux.
+6. Rejouer les bilans, les transitions et les sondes du drone seul et avec Bell. Mesurer séparément le coût des données publiées, des requêtes dans le graphe et des subdivisions de trajectoire.
+
+Les régressions se trouvent dans `tests/sampling.test.ts`, `validation/classical/drone/settlement-energy.test.ts`, `validation/settlement-shared.test.ts`, `validation/partition-bell.test.ts`, `validation/transition-bell.test.ts` et `validation/gas.test.ts`.
+
+### Lot 4 quinquies. Séparer la géométrie de contact du découpage de la grille
+
+1. Reconstruire une surface continue à partir des valeurs de tassement. En déduire la profondeur, la pente, les réactions et la perte d’énergie après tassement. La lecture du champ respecte le mode demandé. Le lot 4 sexies remplace ensuite l’écriture au seul point le plus proche. Une frontière entre deux cellules ne crée aucune condition physique.
+2. Examiner la variation de profondeur possible dans chacune des cellules traversées, y compris au premier contact et sur une diagonale. Vérifier la convergence de l’énergie et les 13 orientations du cas diagonal.
+3. Limiter le raffinement à l’intervalle concerné par une pente et à ses éventuelles subdivisions. Vérifier la reprise du pas nominal, le budget de calcul et le retour à l’état initial en cas d’échec.
+4. Traiter les erreurs d’arrondi lorsque la quantité de matière atteint zéro à débit constant. Vérifier séparément chaque composante, les faibles reliquats et les retraits excessifs.
+5. Réserver les identifiants des OLINK du solveur avant de résoudre les sondes. Vérifier la même décision avec et sans lien de mesure.
+6. Rejouer l’atterrissage et les bilans thermiques avec et sans Bell. Distinguer le temps du calcul mécanique du coût de lecture des champs et du graphe.
+
+Les tests de régression couvrent l’interpolation, le travail des ressorts, les transferts thermiques, les inventaires et la durée de vie des OLINK. La paire de Bell vérifie la séparation des modèles et l’ordre des facteurs.
+
+### Lot 4 sexies. Valider les nœuds, les relations et leurs attributs au cours du mouvement
+
+Le critère principal porte sur le graphe compilé. Pendant le contact, un OLINK de type `physics.contact` relie `Corps01` à `Surface01`. La sonde et la conduction ciblent cet OLINK. Son `contactPoint` évolue sans modifier les vues déjà publiées. Dans le même graphe, `QubitA` et `QubitB` conservent leurs deux OLINK de type `quantum.factor` vers `EtatInitial` et les ATT `index` valent toujours 0 et 1. Les scénarios physiques ci-dessous servent à provoquer et à observer ces transitions.
+
+1. Répartir le tassement sur le disque de même aire que le patin. Interpoler les empreintes des points voisins selon la position du centre. Additionner les contributions des patins distincts avant de borner chaque valeur. Mesurer la dérive au repos et recalculer la perte d’énergie des quatre ressorts après une rotation de la grille de 180°.
+2. Attacher l’OLINK de contact au corps, à l’appui et à l’interface. Suivre la chaleur et les sondes lors du déplacement. Vérifier leur fin au décollage ou lors d’une reprise explicite par l’hôte. Vérifier les surfaces réellement couvertes par deux appuis.
+3. Sur une pente, choisir la durée du pas à partir du mouvement, de la compression et du temps de réponse du ressort. Comparer le même plan en changeant le nombre d’échantillons et la hauteur du plan de référence.
+4. Sur une pente douce, mesurer le nombre de pas et la durée de calcul de 2 à 801 points. Contrôler aussi les vraies ruptures de pente et les traversées en diagonale.
+5. Conserver la durée de chaque intervalle subdivisé. Vérifier le calcul à débit constant, y compris sur plusieurs appels, puis le comportement en cas de pause, de changement de débit et de dépassement réel.
+
+Le contrôle du temps est un test du moteur de calcul. Par exemple, retirer 0,002 mol à chacune des 500 étapes doit donner exactement zéro à partir de 1 mol. Un test complémentaire déclenche une subdivision sur la dernière portion d’une pente et vérifie l’intégrale d’un débit indépendant. Ce débit existe uniquement dans le test. Le drone de référence ne consomme aucun gaz. La paire de Bell vérifie que la présence d’un autre modèle ne change ni les trajectoires ni les bilans.
+
+### Lot 4 septies. Distinguer les déclarations et les instances à chaque révision
+
+1. Conserver le LINK `physics.contact` dans le schéma. Supprimer l’ATT `active` de ce LINK et régénérer les classes TypeScript. Un OLINK de contact existe pendant un appui continu. Il disparaît à la séparation avec les relations qui en dépendent. Si le même patin revient sur la même surface, son nouvel OLINK automatique a un autre identifiant. Les vues antérieures restent lisibles. Un contact prescrit prend fin quand l’hôte le retire de `sessionLinks`.
+2. Relier chaque champ implicite d’un milieu à sa représentation et à son domaine. Appliquer les ATT requis et les cardinalités préparées à la compilation. La gravité nulle utilisée en l’absence de champ déclaré reste une valeur échantillonnable sans domaine inventé.
+3. Vérifier la disponibilité des ressources effectivement utilisées par les ATT des nœuds et des relations, y compris les valeurs par défaut. Une valeur fournie ou une référence explicite remplace le défaut.
+4. Réutiliser la structure du graphe tant que les OLINK et leurs extrémités restent les mêmes. Lire les valeurs de contact dans la vue courante. Créer les instances natives parcourues à la demande. Vérifier le temps par sous-pas et le nombre de constructions sans relancer `checkSchema` ou `checkInstance`.
+
+Le test de retour au sol utilise un ou deux sous-pas, avec et sans Bell. Entre les deux appuis, une nouvelle sonde ou une conduction visant l’ancien identifiant reçoit `INVALID_ENDPOINT`. La requête laisse le graphe inchangé. Pendant le mouvement, chaque OLINK `quantum.factor` conserve sa destination et la valeur de son ATT `index`.
+
+### Lot 4 octies. Préparer un graphe utilisable par plusieurs clients
+
+1. Préparer les champs implicites via le contrat `ISessionGraph`. Vérifier le chargement direct, deux copies du module et un adaptateur qui délègue `clone()`. Un client incompatible doit échouer à l’ouverture. Conserver les codes d’erreur lors du passage entre deux copies du module.
+2. Choisir ensemble l’identifiant du contact automatique et ceux des relations associées en évitant les identifiants déjà utilisés. Un nouvel appui imposé doit recevoir un nouvel identifiant. Après séparation, seule la chaîne d’identification du contact reste réservée jusqu’à la réinitialisation ou à la fermeture de la session. Une tentative annulée libère ses propres réservations.
+3. Vérifier la réciprocité des accès `parent` et `children` pour une relation hiérarchique permanente ou temporaire. Relire les anciennes vues après retrait du contact et fermeture de la session.
+4. Comparer les contributions des sondes après lecture. Des ATT et références inchangés permettent de réutiliser les relations existantes, y compris si `values` ou `refs` sont vides. Toute modification est validée et reste propre à la nouvelle vue. Une sonde visant un contact automatique est liée en même temps que ses cibles.
+
+Les tests utilisent les deux registres TypeScript générés avec leurs signatures. Le drone et la paire de Bell conservent leurs identités locales dans chaque vue. La mesure sur CPU distingue les temps par sous-pas et les appels aux constructeurs.
+
+### Lot 4 nonies. Stabiliser les identités avant le raccordement à Studio
+
+1. Garantir un seul parent natif `child` par objet dans chaque vue. En cas de conflit, identifier l’enfant et les deux OLINK, puis conserver le graphe déjà publié. Les autres LINK gardent leurs propres cardinalités.
+2. Conserver l’identité d’un contact imposé pour le même corps, le même appui, la même interface et le même `patchId`. Laisser le point d’appui se déplacer sur la grille. Refuser une permutation d’identifiants entre deux zones.
+3. Étendre la réservation des identifiants terminés aux relations physiques de milieu, de champ ou de transfert que le schéma autorise comme extrémités d’un LINK. Inclure les spécialisations. Ne retenir aucune ancienne instance. Vérifier la reprise après rejet, la réinitialisation et la réutilisation des noms de sondes.
+4. Vérifier dès l’ouverture les bases natives des registres TypeScript, y compris les LINK temporaires. Partager le même module `graph-core` entre compilateur et clients. Contrôler le drone seul, avec Bell séparé et avec Bell rattaché, puis comparer les coûts CPU au lot 4 octies.
+
+### Lot 4 decies. Vérifier la hiérarchie et les classes clientes
+
+1. Refuser les cycles des seules relations natives `child`, y compris un objet qui se désigne comme parent et les chaînes mixtes permanentes et temporaires. Identifier les objets du cycle et préserver la dernière vue publiée.
+2. Identifier chaque constructeur TypeScript généré par sa déclaration et la signature du schéma. Contrôler à l’ouverture les registres complets et leurs fabriques personnalisées, y compris les LINK temporaires. Garder les tables manuelles partielles. Partager `graph-core` dès la fourniture du schéma et régénérer les clients du drone et de Bell.
+3. Contrôler les extrémités, ATT et références des propositions écartées sans les raccorder au graphe. Appliquer les contraintes de coexistence aux seuls OLINK retenus. Vérifier les changements d’appui avec un parent permanent ou temporaire.
+
+Les contrôles CPU couvrent la durée de vie des OLINK, la lecture des vues après fermeture, l’ouverture des sessions et le coût par sous-pas avec et sans circuit de Bell.
+
+### Lot 4 undecies. Préserver les types et la durée de vie des relations
+
+1. Conserver des identifiants texte et les types déclarés des deux extrémités après un contrôle `instanceof`. Régénérer les clients du drone et de Bell en gardant les ATT natifs TypeScript et les méthodes des bases personnalisées.
+2. Contrôler les bases de chaque CLASS après édition de `extends`, avant la génération et la compilation. Préserver l’héritage multiple des CLASS, les spécialisations de LINK et les relations entre LINK.
+3. Lors d’un changement d’appui, identifier les anciennes mesures omises qui perdent leurs cibles obligatoires. Écarter les sondes tardives associées après contrôle de leurs ATT et extrémités. Vérifier les mesures reproposées sur le nouveau graphe.
+
+Les contrôles CPU couvrent les deux sens de remplacement, les rôles hérités, les mesures à plusieurs cibles, les vues conservées, la libération des OLINK et le coût par sous-pas avec et sans Bell.
+
+### Lot 4 duodecies. Clôturer les corrections du socle
+
+1. Permettre à un plugin de publier les déclarations TypeScript de ses constructeurs et de son registre.
+2. Conserver la compatibilité des instances avec les bases clientes à membres privés ou protégés et le typage des identifiants.
+3. Retirer les mesures qui perdent leurs cibles obligatoires quand une conduction cesse sur un appui conservé. Valider les mesures reproposées sur le nouveau graphe.
+4. Refuser à la compilation les héritages croisés entre LINK et ATT. Préserver les relations qui visent un ATT matérialisé.
+
+La recette de sortie couvre les clients générés, les changements d’appui avec et sans Bell, les bilans du drone et les coûts sur CPU. Les [limites connues](LIMITES.md) servent de référence pour le lot 5. Un cas d’usage hors périmètre se traite dans le lot ou le plugin concerné.
+
 ### Lot 5. Raccorder le plugin à Graph Studio
 
-Commencer par vérifier le typage de `NodeFactory`, actuellement limité à `IRuntimeNode`, et la disponibilité de `graph-node-authoring`, privé dans le workspace de `graph-engine`. Tester un seul descripteur non exécutable et une relation typée dans les deux chargeurs avant d’étendre la palette.
+Studio reste un hôte générique. Le [plugin facultatif](README.md#optional-graph-studio-and-graph-job-plugin) est livré par `physics-model`. Le navigateur fournit les décorateurs de `graph-node-authoring` et les constructeurs de graphe. Le premier test des deux chargeurs relie deux descripteurs non exécutables par `includes`. Leur relation reste consultable même quand la session n’a aucun nœud à exécuter.
 
 - Dériver les 15 descripteurs concrets et les métadonnées des relations du catalogue. Rendre les attributs initiaux éditables et les valeurs calculées consultables. Afficher les contacts actifs dans la session.
 - Enregistrer les six nœuds `simulation`, `step-source`, `load-source`, `body-probe`, `field-sample` et `contact-probe`. Un événement `stepDuration` déclenche une requête et un rapport. Les sondes lisent le dernier état valide.
@@ -234,6 +371,23 @@ Commencer par vérifier le typage de `NodeFactory`, actuellement limité à `IRu
 
 **Critère de sortie**  
 Rejouer les mêmes requêtes sur `snow-landing.spikypanda` et `two-volumes.spikypanda` avec Studio et `graph-job`. Comparer les révisions, les diagnostics et les valeurs à tolérance fixée. Vérifier la réinitialisation, l’arrêt, la diffusion d’une sortie vers plusieurs consommateurs et la compatibilité des graphes moteur et atmosphère existants.
+
+### Lot 5 bis. Préserver les données et les mesures aux frontières du plugin
+
+1. Recharger les deux exemples après une sauvegarde par Studio sans extension. Préserver les identifiants des nœuds et des câbles, y compris si un nouveau câble entre en conflit avec un identifiant importé.
+2. Relier les ATT partagés avant l'édition. Respecter les valeurs par défaut, les noms qualifiés et les ressources d'un circuit Bell autonome.
+3. Vérifier la reprise après un réglage refusé, les ports, les mesures effectivement enregistrées et la libération des sessions, y compris après un échec.
+4. Comparer les temps d'ouverture et les coûts par pas sur CPU avec et sans Bell. Réserver les vérifications de schéma et d'instance à la compilation. Voir les [limites d'utilisation](LIMITES.md#5-utiliser-le-plugin-dans-studio-ou-graph-job).
+
+### Clôture du lot 5, intégration et correctifs
+
+**Lot 5 clôturé le 31 décembre 2026.** Les [tests d’intégration](validation/studio/physics-model.integration.ts) couvrent les deux chargeurs, les sauvegardes sans extension, l’arrêt, la reprise et les mesures. Les [limites connues](LIMITES.md#contrat-des-câbles-et-des-réglages) précisent les règles pour les clients TypeScript.
+
+- **Autonomie.** Avec l’accès à `physics-model` interdit, le graphe de données et les trois séries de 5 000 pas du moteur RS385 fonctionnent. La synthèse du moteur est identique avec et sans l’extension. Le chargement du plugin reste explicite.
+- **Câblage.** La simulation du drone accepte l’absence volontaire de câble sur `loads`. Un nœud absent ou une erreur dans le port de charge empêche la préparation et l’exécution du job avant la première mesure.
+- **Réglages.** Le client peut modifier un tableau de vitesse puis le transmettre à nouveau entre deux essais. Le pas suivant donne le même résultat qu’avec une copie neuve. La préparation regroupe les réglages de conception avant de relancer la compilation.
+- **Généricité.** Le drone seul et le drone accompagné de la paire de Bell conservent les mêmes états et rapports sur 100 pas. Seuls six nœuds exécutent le calcul dans les deux documents. Le circuit Bell vérifie le partage d’état et l’ordre des facteurs.
+- **Exécution sur CPU.** Les compteurs de `checkSchema` et de `checkInstance` restent inchangés pendant 2 000 pas et 20 réinitialisations. Les essais de Studio utilisent un canevas simulé. La cadence d’affichage reste hors du périmètre.
 
 ## Ce que l’on reprend du travail sur le drone
 

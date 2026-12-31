@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { bindFields, fieldRole } from "../src/classical/fields.js";
 import { createSimulation } from "../src/classical/index.js";
 import { compileModel, createPhysicsSchema, type IModelDocument, type IModelNode } from "../src/model/index.js";
+import { bindSessionScope } from "../src/model/model.js";
 
 function fixture(): IModelDocument {
     return {
@@ -43,21 +44,70 @@ test("standard role lookup ignores case and preserves extension names", () => {
     expect(fieldRole("SampleIndex")).toBe("SampleIndex");
 });
 
+test("the session and its clones export only the design, preserving materialized temperature aliases", () => {
+    const doc = fixture();
+    doc.nodes.push({ id: "pad", definition: "physics.SolidMedium", values: { thermalMode: "fixed" } },
+        { id: "other", definition: "physics.SolidMedium", values: { thermalMode: "fixed" }, refs: { initialTemperature: "T" } });
+    doc.properties = [{ id: "T", owner: "pad", att: "physics.Medium.initialTemperature", value: 270 }];
+    doc.links.push({ id: "pad-volume", definition: "physics.occupies", ini: "pad", fin: "volume" },
+        { id: "other-volume", definition: "physics.occupies", ini: "other", fin: "volume" });
+    const model = compileModel(createPhysicsSchema(), doc).instantiate();
+    const temperature = field(fixture(), "session:pad:temperature", "Temperature", "K", 270);
+    const members = new Set(["pad", "volume", temperature.id]);
+    const { design } = bindSessionScope(model, [temperature], [
+        { id: "binding", definition: "physics.representationField", ini: "pad", fin: temperature.id, values: { role: "temperature" } },
+        { id: "domain", definition: "physics.fieldOn", ini: temperature.id, fin: "volume" },
+    ], members);
+    expect(model.resolve(temperature.id)).toBeUndefined();
+    for (const graph of [design, design.clone()]) {
+        expect(graph.resolve(temperature.id)?.onsc()[0].ofin).toBe(graph.resolve("volume"));
+        expect(graph.propertyId("other", "physics.Medium.initialTemperature")).toBe("T");
+        expect(graph.toDocument()).toEqual(doc);
+    }
+});
+
 test("implicit fields use the schema's qualified keys when a specialization introduces a homonym", () => {
     const schema = createPhysicsSchema();
     schema.define("app.CustomField", "physics.Field");
     schema.attribute("app.CustomField", "unit", { kind: "string" });
-    const compiled = compileModel(schema, fixture());
+    const doc = fixture();
+    doc.nodes.push({ id: "pad", definition: "physics.SolidMedium", values: { thermalMode: "fixed", initialTemperature: 270 } });
+    doc.links.push({ id: "pad-volume", definition: "physics.occupies", ini: "pad", fin: "volume" },
+        { id: "add-pad", definition: "physics.includes", ini: "world", fin: "pad" });
+    const compiled = compileModel(schema, doc);
     let field: unknown;
     const session = createSimulation(compiled, "world", {
         laws: [{ id: "observe", evaluate(view) {
-            field = view.resolve(view.fieldId("world", "gravity")!);
+            field = view.resolve(view.fieldId("pad", "temperature")!);
             return {};
         } }],
     });
     expect(session.step(0.002).report.ok).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(field, "physics.Field:unit")?.value).toBe("m/s²");
+    expect(Object.getOwnPropertyDescriptor(field, "physics.Field:unit")?.value).toBe("K");
     expect(Object.getOwnPropertyDescriptor(field, "unit")).toBeUndefined();
+    session.dispose();
+});
+
+test("zero gravity without a domain is a session value and cannot be a graph endpoint", () => {
+    const schema = createPhysicsSchema();
+    schema.link("observer", "physics.PhysicalSystem", "physics.Field", { transient: true });
+    const doc = fixture();
+    doc.nodes = doc.nodes.filter(n => n.id === "world");
+    let sample, node;
+    const session = createSimulation(compileModel(schema, doc), "world", {
+        laws: [{ id: "observe", evaluate(view) {
+            const id = view.fieldId("world", "gravity")!;
+            sample = view.sampleField(id);
+            node = view.resolve(id);
+            return { sessionLinks: [{ id: "read", definition: "observer", ini: "world", fin: id }] };
+        } }],
+    });
+    const before = session.read(), result = session.step(0.002);
+    expect(sample).toEqual([0, 0, 0]);
+    expect(node).toBeUndefined();
+    expect(result.report.diagnostics[0].code).toBe("INVALID_ENDPOINT");
+    expect(result.snapshot).toBe(before);
+    session.dispose();
 });
 
 test("SI conversion handles affine temperature, units by key and symbol, vectors and grid samples", () => {
